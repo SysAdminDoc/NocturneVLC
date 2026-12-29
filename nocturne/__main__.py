@@ -48,7 +48,7 @@ def main(argv=None) -> int:
     (vlt,) = _build([scale], args.out)
     try:
         target = install(vlt, activate=not args.no_activate)
-    except (RuntimeError, FileNotFoundError) as e:
+    except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     print(f"installed {target}" + ("" if args.no_activate else "; VLC will use it the next time it starts"))

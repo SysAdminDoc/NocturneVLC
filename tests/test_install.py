@@ -16,3 +16,12 @@ def test_set_skin_edits_vlcrc_and_keeps_a_backup(tmp_path):
     assert (tmp_path / "vlcrc.before-nocturne").read_bytes() == original
     set_skin(rc, skin)  # a second run keeps the first backup
     assert (tmp_path / "vlcrc.before-nocturne").read_bytes() == original
+
+
+def test_set_skin_adds_missing_keys_on_whole_lines(tmp_path):
+    # VLC drops the last character of each line as its newline, so added keys must end with one
+    rc = tmp_path / "vlcrc"
+    rc.write_bytes(b"\xef\xbb\xbf###\n[core]\n#volume=256\n")
+    set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
+    data = rc.read_bytes()
+    assert data == b"\xef\xbb\xbf###\n[core]\n#volume=256\nintf=skins2,any\nskins2-last=C:\\vlc\\skins\\Nocturne.vlt\n"

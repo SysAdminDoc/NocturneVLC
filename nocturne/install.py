@@ -51,9 +51,12 @@ def set_skin(vlcrc: Path, skin: Path) -> None:
         if m and m.group(1) not in seen:
             lines[i] = want[m.group(1)]
             seen.add(m.group(1))
-    for key in want:
-        if key not in seen:
-            lines.append(want[key])
+    missing = [want[key] for key in want if key not in seen]
+    if missing:
+        # VLC trims the last character of every line as its newline, so the file must end with one
+        if lines[-1] == b"":
+            lines.pop()
+        lines += missing + [b""]
     vlcrc.write_bytes(nl.join(lines))
 
 
@@ -79,6 +82,6 @@ def install(vlt: Path, activate: bool = True) -> Path:
     rc = vlc_dir() / "vlcrc"
     if activate:
         if not rc.exists():
-            raise FileNotFoundError(f"{rc} not found: start VLC once so it writes its settings, then run this again")
+            rc.write_bytes(b"")  # VLC hasn't run yet; it fills in everything else when it first saves
         set_skin(rc, target)
     return target
