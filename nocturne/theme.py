@@ -147,6 +147,8 @@ class Build:
         time_bytes = F.time_font(UI_MEDIUM)
         self._font("f_time", "fonts/NocturneTime-Medium.ttf", time_bytes, self.sz_time)
         self._font("f_time_big", "fonts/NocturneTime-Medium.ttf", time_bytes, P(13))
+        # "--:--" before anything plays: Inter's own spacing, since the tabular copy spaces dashes out
+        self._font("f_time_ph", "fonts/Inter-Medium.ttf", src(UI_MEDIUM), self.sz_time)
         row_bytes, asc, desc = F.row_font(UI, self.sz_row, self.ROW)
         got = F.metrics_px(row_bytes, self.sz_row)
         assert got == (asc, desc), (got, asc, desc)
@@ -155,12 +157,14 @@ class Build:
             "f_title": F.metrics_px(src(UI_MEDIUM), self.sz_title)[0],
             "f_time": F.metrics_px(time_bytes, self.sz_time)[0],
             "f_time_big": F.metrics_px(time_bytes, P(13))[0],
+            "f_time_ph": F.metrics_px(src(UI_MEDIUM), self.sz_time)[0],
             "f_stage": F.metrics_px(src(UI_SEMI), self.sz_stage)[0],
         }
         self.cap = {
             "f_title": cap_height(UI_MEDIUM, self.sz_title),
             "f_time": cap_height(UI_MEDIUM, self.sz_time),
             "f_time_big": cap_height(UI_MEDIUM, P(13)),
+            "f_time_ph": cap_height(UI_MEDIUM, self.sz_time),
             "f_stage": cap_height(UI_SEMI, self.sz_stage),
         }
 
@@ -473,14 +477,16 @@ class Build:
         cy = y0 + SEEK / 2
         tw = P(56)
         ty = self.text_y("f_time", cy)
+        ty_ph = self.text_y("f_time_ph", cy)
         la, ra = f"{anchor_left}-{anchor_left}", f"{anchor_right}-{anchor_right}"
         out.append(self.text(f"{L}{prefix}_t_now", x + P(16), ty, tw, "$t", "f_time", C.TEXT_2, la,
                              visible="not vlc.isStopped"))
-        out.append(self.text(f"{L}{prefix}_t_now0", x + P(16), ty, tw, "--:--", "f_time", C.TEXT_3, la,
+        out.append(self.text(f"{L}{prefix}_t_now0", x + P(16), ty_ph, tw, "--:--", "f_time_ph", C.TEXT_3, la,
                              visible="vlc.isStopped"))
         out.append(self.text(f"{L}{prefix}_t_len", x + W - P(16) - tw, ty, tw, "$d", "f_time", C.TEXT_2, ra,
                              align="right", visible="not vlc.isStopped"))
-        out.append(self.text(f"{L}{prefix}_t_len0", x + W - P(16) - tw, ty, tw, "--:--", "f_time", C.TEXT_3, ra,
+        out.append(self.text(f"{L}{prefix}_t_len0", x + W - P(16) - tw, ty_ph, tw, "--:--", "f_time_ph", C.TEXT_3,
+                             ra,
                              align="right", visible="vlc.isStopped"))
         sx = x + P(80)
         length = W - 2 * P(80)

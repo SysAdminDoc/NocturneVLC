@@ -15,3 +15,4 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
+- The playlist ends with a "Media Library" row. The skins playlist lists every top-level entry VLC keeps, and the Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same row.
