@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import math
 import re
+from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 from PIL import Image
@@ -18,6 +19,7 @@ from . import palette as C
 from .raster import (Canvas, cap_height, cone, flatten, glyph_pause, glyph_play, glyph_skip, glyph_stop,
                      has_partial_alpha, rgba, text_width)
 
+PKG = Path(__file__).resolve().parent
 UI = "Inter-Regular.ttf"
 UI_MEDIUM = "Inter-Medium.ttf"
 UI_SEMI = "Inter-SemiBold.ttf"
@@ -859,4 +861,7 @@ def build(scale: float) -> dict[str, bytes]:
     xml = b.theme_xml()  # draws bitmaps as a side effect, so it runs before files are collected
     files = dict(b.files)
     files["theme.xml"] = xml.encode("utf-8")
+    # the bundled fonts and the drawn icons travel with their licenses (SIL OFL 1.1, ISC)
+    files["licenses/Inter-OFL.txt"] = (PKG / "fonts" / "OFL.txt").read_bytes()
+    files["licenses/Lucide-LICENSE.txt"] = (PKG / "icons" / "LICENSE").read_bytes()
     return files
