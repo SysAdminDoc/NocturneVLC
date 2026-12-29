@@ -1,0 +1,44 @@
+# Nocturne engine
+
+VLC 3 draws skins with its skins2 engine, and on Windows that engine has a few window bugs. The worst one: maximize covers the whole monitor, taskbar included, so Windows treats VLC as a fullscreen app. The Nocturne engine is skins2 from VLC 3.0.24 with those bugs fixed, built as its own VLC plugin, `libnocturne_plugin.dll`.
+
+The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and adds that folder to the `VLC_PLUGIN_PATH` user environment variable, which VLC reads at startup. VLC's own files aren't touched, no admin rights are needed, and uninstalling takes both back out.
+
+## What it fixes
+
+- Maximize fills the monitor's work area, so the taskbar stays visible.
+- Dragging a maximized window by its title bar restores it under the pointer, like any other Windows window.
+- A maximized window is saved with its normal size and opens maximized next time. skins2 saved the maximized size as the window size, so VLC came back unmaximized and still covering the taskbar.
+- A window saved on a monitor that's since been unplugged opens on the main screen.
+
+Any skins2 skin works with it, not just Nocturne.
+
+## How it fits in
+
+The engine answers to the same names as skins2 (`skins2` and `skins`) with a priority one higher, so it takes over whenever VLC asks for the skins interface. That includes after you save VLC's Preferences, which always writes `intf=skins2,any`. It reads skins2's own settings for the skin file, system tray, taskbar, transparency, playlist and video, so those keep working from Preferences. Window positions are the one thing it keeps separately (`nocturne-config` in vlcrc), because they carry the extra maximized field.
+
+If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit VLC or VLC 4 can't load it, so the installer leaves it out for them.
+
+## Files
+
+- `nocturne-engine.patch` holds the changes, against `modules/gui/skins2` in VLC 3.0.24's source tarball.
+- `config.h` is the build configuration for compiling skins2 outside VLC's tree for 64-bit VLC 3.0 (mingw-w64, msvcrt, 64-bit file offsets).
+- `COPYING` is the GNU GPL version 2.
+
+## Building
+
+```
+py tools/build_engine.py
+```
+
+The script downloads the VLC 3.0.24, FreeType 2.14.1 and GNU FriBidi 1.0.18 source tarballs and checks them against pinned SHA-256 sums. Then it applies the patch, builds FreeType, and links everything into one DLL that imports only Windows' own DLLs, msvcrt and libvlccore. It needs git and [MSYS2](https://www.msys2.org) with these packages:
+
+```
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-fribidi
+```
+
+Output goes to `build/engine/out`. `tools/release.py` runs this build and puts the DLL in the installer.
+
+## License
+
+The engine is VideoLAN's skins2 code with changes, so it's under the GNU GPL version 2 or later, like VLC itself. FreeType is used under the FreeType License and GNU FriBidi under the LGPL 2.1. The rest of Nocturne stays MIT. Every release attaches `engine-source.tar.xz` with the complete source the DLL was built from: the patched VLC files, this folder, the build script and the FreeType and FriBidi tarballs.

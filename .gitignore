@@ -8,6 +8,7 @@ venv/
 
 # build output
 dist/
+build/
 
 # editors and OS
 .vscode/

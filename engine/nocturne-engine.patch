@@ -1,0 +1,317 @@
+diff --git a/controls/ctrl_move.cpp b/controls/ctrl_move.cpp
+index 39700c8..e201012 100644
+--- a/controls/ctrl_move.cpp
++++ b/controls/ctrl_move.cpp
+@@ -29,6 +29,7 @@
+ #include "../src/top_window.hpp"
+ #include "../src/window_manager.hpp"
+ #include "../utils/position.hpp"
++#include <cstdlib>
+ 
+ 
+ CtrlMove::CtrlMove( intf_thread_t *pIntf, WindowManager &rWindowManager,
+@@ -126,6 +127,30 @@ void CtrlMove::CmdMovingMoving::execute()
+ {
+     EvtMotion *pEvtMotion = (EvtMotion*)m_pParent->m_pEvt;
+ 
++    TopWindow &rWin = m_pParent->m_rWindow;
++    if( rWin.getMaximizedVar().get() )
++    {
++        // Ignore jitter under the drag threshold, then restore the window and keep the cursor
++        // at the same relative spot of the title bar
++        int dx = pEvtMotion->getXPos() - m_pParent->m_xPos;
++        int dy = pEvtMotion->getYPos() - m_pParent->m_yPos;
++        if( abs( dx ) < 4 && abs( dy ) < 4 )
++            return;
++        int xAbs = rWin.getLeft() + pEvtMotion->getXPos();
++        int yAbs = rWin.getTop() + pEvtMotion->getYPos();
++        int maxWidth = rWin.getWidth();
++        m_pParent->m_rWindowManager.stopMove();
++        m_pParent->m_rWindowManager.unmaximize( rWin );
++        int width = rWin.getWidth();
++        int xPos = maxWidth > 0 ? (int)( (long long)m_pParent->m_xPos * width / maxWidth ) : 0;
++        if( xPos >= width )
++            xPos = width - 1;
++        m_pParent->m_xPos = xPos;
++        m_pParent->m_rWindowManager.startMove( rWin );
++        m_pParent->m_rWindowManager.move( rWin, xAbs - xPos, yAbs - m_pParent->m_yPos );
++        return;
++    }
++
+     int xNewLeft = pEvtMotion->getXPos() - m_pParent->m_xPos +
+                    m_pParent->m_rWindow.getLeft();
+     int yNewTop = pEvtMotion->getYPos() - m_pParent->m_yPos +
+diff --git a/src/os_factory.hpp b/src/os_factory.hpp
+index 3aff7ba..3c2bfad 100644
+--- a/src/os_factory.hpp
++++ b/src/os_factory.hpp
+@@ -133,6 +133,21 @@ public:
+     /// Get the work area (screen area without taskbars)
+     virtual SkinsRect getWorkArea() const = 0;
+ 
++    /// Whether a rectangle overlaps any connected monitor
++    virtual bool isOnScreen( int x, int y, int width, int height ) const
++    {
++        (void)x; (void)y; (void)width; (void)height;
++        return true;
++    }
++
++    /// Get the work area of the monitor showing a window (Nocturne: maximize stops at the taskbar)
++    virtual void getMonitorWorkArea( const GenericWindow &rWindow,
++                                     int* x, int* y,
++                                     int* width, int* height ) const
++    {
++        getMonitorInfo( rWindow, x, y, width, height );
++    }
++
+     /// Get the position of the mouse
+     virtual void getMousePos( int &rXPos, int &rYPos ) const = 0;
+ 
+diff --git a/src/skin_main.cpp b/src/skin_main.cpp
+index 69bbf0f..b34a457 100644
+--- a/src/skin_main.cpp
++++ b/src/skin_main.cpp
+@@ -514,29 +514,19 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
+ vlc_module_begin ()
+     set_category( CAT_INTERFACE )
+     set_subcategory( SUBCAT_INTERFACE_MAIN )
+-    add_loadfile( "skins2-last", "", SKINS2_LAST, SKINS2_LAST_LONG,
+-                  true )
+-    add_string( "skins2-config", "", SKINS2_CONFIG, SKINS2_CONFIG_LONG,
++    /* Nocturne: the skin file, systray, taskbar, transparency, playlist and video settings are the
++     * skins2 module's own options, so VLC's Preferences keep working. Window positions get their own
++     * key because they carry a maximized field that skins2 would reject. */
++    add_string( "nocturne-config", "", SKINS2_CONFIG, SKINS2_CONFIG_LONG,
+                 true )
+         change_private ()
+-#ifdef _WIN32
+-    add_bool( "skins2-systray", true, SKINS2_SYSTRAY,
+-              SKINS2_SYSTRAY_LONG, false );
+-    add_bool( "skins2-taskbar", true, SKINS2_TASKBAR,
+-              SKINS2_TASKBAR_LONG, false );
+-#endif
+-    add_bool( "skins2-transparency", false, SKINS2_TRANSPARENCY,
+-              SKINS2_TRANSPARENCY_LONG, false );
+-
+-    add_bool( "skinned-playlist", true, SKINS2_PLAYLIST,
+-              SKINS2_PLAYLIST_LONG, false );
+-    add_bool( "skinned-video", true, SKINS2_VIDEO,
+-              SKINS2_VIDEO_LONG, false );
+-    set_shortname( N_("Skins"))
+-    set_description( N_("Skinnable Interface") )
+-    set_capability( "interface", 30 )
++    set_shortname( N_("Nocturne"))
++    set_description( N_("Nocturne skinnable interface (skins2 with Windows fixes)") )
++    /* one above skins2, so "skins2" and "skins" pick this engine while it is installed; VLC's
++     * Preferences write intf=skins2,any whenever they are saved */
++    set_capability( "interface", 31 )
+     set_callbacks( Open, Close )
+-    add_shortcut( "skins" )
++    add_shortcut( "skins2", "skins" )
+ 
+     add_submodule ()
+         set_capability( "vout window", 51 )
+diff --git a/src/theme.cpp b/src/theme.cpp
+index 710047e..c943dfb 100644
+--- a/src/theme.cpp
++++ b/src/theme.cpp
+@@ -24,6 +24,7 @@
+ 
+ #include "theme.hpp"
+ #include "top_window.hpp"
++#include "os_factory.hpp"
+ #include <sstream>
+ 
+ 
+@@ -79,6 +80,13 @@ void Theme::applyConfig()
+             m_windowManager.resize( *pLayout, width, height );
+             m_windowManager.stopResize();
+         }
++        // A window saved on a monitor that is no longer connected comes back to the main screen
++        if( !OSFactory::instance( getIntf() )->isOnScreen( x, y, width, height ) )
++        {
++            SkinsRect workArea = OSFactory::instance( getIntf() )->getWorkArea();
++            x = workArea.getLeft() + 40;
++            y = workArea.getTop() + 40;
++        }
+         // Move the window (which incidentally takes care of the anchoring)
+         m_windowManager.startMove( *pWin );
+         m_windowManager.move( *pWin, x, y );
+@@ -89,6 +97,8 @@ void Theme::applyConfig()
+     {
+        if( (*it).visible )
+             m_windowManager.show( *((*it).win) );
++       if( (*it).maximized )
++            m_windowManager.maximize( *((*it).win) );
+     }
+ }
+ 
+@@ -98,7 +108,7 @@ int Theme::readConfig()
+     msg_Dbg( getIntf(), "reading theme configuration");
+ 
+     // Get config from vlcrc file
+-    char *save = config_GetPsz( getIntf(), "skins2-config" );
++    char *save = config_GetPsz( getIntf(), "nocturne-config" );
+     if( !save || !*save )
+     {
+         free( save );
+@@ -134,7 +144,11 @@ int Theme::readConfig()
+         layId = buf2.str();
+         inStream >> sep;
+ 
+-        inStream >> x >> y >> width >> height >> visible >> sep >> std::ws;
++        inStream >> x >> y >> width >> height >> visible >> std::ws;
++        int maximized = 0;
++        if( inStream.peek() != ']' )
++            inStream >> maximized >> std::ws;
++        inStream >> sep >> std::ws;
+         if( sep != ']' )
+             goto invalid;
+ 
+@@ -154,6 +168,7 @@ int Theme::readConfig()
+         save.width = width;
+         save.height = height;
+         save.visible = visible;
++        save.maximized = maximized;
+ 
+         m_saved.push_back( save );
+ 
+@@ -195,16 +210,28 @@ void Theme::saveConfig()
+             }
+         }
+ 
++        int x = pWin->getLeft(), y = pWin->getTop();
++        int width = pLayout->getWidth(), height = pLayout->getHeight();
++        bool maximized = pWin->getMaximizedVar().get();
++        if( maximized )
++        {
++            const SkinsRect &r = m_windowManager.getMaximizeRect();
++            x = r.getLeft();
++            y = r.getTop();
++            width = r.getWidth();
++            height = r.getHeight();
++        }
+         outStream << '['
+             << '"' << itWin->first << '"' << ' '
+             << '"' << layoutId << '"' << ' '
+-            << pWin->getLeft() << ' ' << pWin->getTop() << ' '
+-            << pLayout->getWidth() << ' ' << pLayout->getHeight() << ' '
+-            << (pWin->getVisibleVar().get() ? 1 : 0) << ']';
++            << x << ' ' << y << ' '
++            << width << ' ' << height << ' '
++            << (pWin->getVisibleVar().get() ? 1 : 0) << ' '
++            << (maximized ? 1 : 0) << ']';
+     }
+ 
+     // Save config to file
+-    config_PutPsz( getIntf(), "skins2-config", outStream.str().c_str() );
++    config_PutPsz( getIntf(), "nocturne-config", outStream.str().c_str() );
+ }
+ 
+ 
+diff --git a/src/theme.hpp b/src/theme.hpp
+index f1c65f5..8d270f2 100644
+--- a/src/theme.hpp
++++ b/src/theme.hpp
+@@ -93,6 +93,7 @@ private:
+         int width;
+         int height;
+         int visible;
++        int maximized;
+     };
+ 
+     /// Store the bitmaps by ID
+diff --git a/src/window_manager.cpp b/src/window_manager.cpp
+index 7941cd5..eca61a5 100644
+--- a/src/window_manager.cpp
++++ b/src/window_manager.cpp
+@@ -325,9 +325,10 @@ void WindowManager::maximize( TopWindow &rWindow )
+                                rWindow.getLeft() + rWindow.getWidth(),
+                                rWindow.getTop() + rWindow.getHeight() );
+ 
+-    // maximise the window within the current screen (multiple screens allowed)
++    // maximise the window within the work area of its screen (multiple screens allowed),
++    // so the taskbar stays visible
+     int x, y, width, height;
+-    rWindow.getMonitorInfo( &x, &y, &width, &height );
++    OSFactory::instance( getIntf() )->getMonitorWorkArea( rWindow, &x, &y, &width, &height );
+     SkinsRect workArea(x, y, x + width, y + height);
+ 
+     // Move the window
+diff --git a/src/window_manager.hpp b/src/window_manager.hpp
+index ede1f87..d0a8f36 100644
+--- a/src/window_manager.hpp
++++ b/src/window_manager.hpp
+@@ -98,6 +98,9 @@ public:
+     /// Unmaximize the given window
+     void unmaximize( TopWindow &rWindow );
+ 
++    /// Size and position a maximized window goes back to
++    const SkinsRect &getMaximizeRect() const { return m_maximizeRect; }
++
+     /// Raise all the registered windows
+     void raiseAll() const;
+ 
+diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
+index a144d62..e3c6b4d 100644
+--- a/win32/win32_factory.cpp
++++ b/win32/win32_factory.cpp
+@@ -409,6 +409,39 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
+ }
+ 
+ 
++bool Win32Factory::isOnScreen( int x, int y, int width, int height ) const
++{
++    RECT r = { x, y, x + width, y + height };
++    return MonitorFromRect( &r, MONITOR_DEFAULTTONULL ) != NULL;
++}
++
++
++void Win32Factory::getMonitorWorkArea( const GenericWindow &rWindow,
++                                       int* p_x, int* p_y,
++                                       int* p_width, int* p_height ) const
++{
++    HWND wnd = (HWND)rWindow.getOSHandle();
++    HMONITOR hmon = MonitorFromWindow( wnd, MONITOR_DEFAULTTONEAREST );
++    MONITORINFO mi;
++    mi.cbSize = sizeof( MONITORINFO );
++    if( hmon && GetMonitorInfo( hmon, &mi ) )
++    {
++        *p_x = mi.rcWork.left;
++        *p_y = mi.rcWork.top;
++        *p_width = mi.rcWork.right - mi.rcWork.left;
++        *p_height = mi.rcWork.bottom - mi.rcWork.top;
++    }
++    else
++    {
++        SkinsRect r = getWorkArea();
++        *p_x = r.getLeft();
++        *p_y = r.getTop();
++        *p_width = r.getWidth();
++        *p_height = r.getHeight();
++    }
++}
++
++
+ void Win32Factory::getMonitorInfo( int numScreen, int* p_x, int* p_y,
+                                    int* p_width, int* p_height ) const
+ {
+diff --git a/win32/win32_factory.hpp b/win32/win32_factory.hpp
+index 62cd20a..0f9e29e 100644
+--- a/win32/win32_factory.hpp
++++ b/win32/win32_factory.hpp
+@@ -112,6 +112,14 @@ public:
+     /// Get the work area (screen area without taskbars)
+     virtual SkinsRect getWorkArea() const;
+ 
++    /// Whether a rectangle overlaps any connected monitor
++    virtual bool isOnScreen( int x, int y, int width, int height ) const;
++
++    /// Get the work area of the monitor showing a window
++    virtual void getMonitorWorkArea( const GenericWindow &rWindow,
++                                     int* x, int* y,
++                                     int* width, int* height ) const;
++
+     /// Get the position of the mouse
+     virtual void getMousePos( int &rXPos, int &rYPos ) const;
+ 
