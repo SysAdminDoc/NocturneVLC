@@ -36,34 +36,38 @@ VLC 3 on Windows has no dark mode. Its interface ignores the Windows dark settin
 
 ## Install
 
-You need VLC 3.0 for Windows and Python 3.11 or newer.
+You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.1-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display, so in most cases you just click Install. The next time VLC starts, it's in Nocturne.
+
+The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
+
+Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
+
+To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC.
+
+## Going back
+
+Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and puts back the skin setting VLC had before, or VLC's own look if you weren't using a skin. If you'd rather keep Nocturne installed, open Tools > Preferences in VLC, choose "Native style", save and restart.
+
+## Building from source
+
+You need Python 3.11 or newer.
 
 ```
 git clone https://github.com/SysAdminDoc/NocturneVLC
 cd NocturneVLC
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m nocturne install
-```
-
-Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. The command builds the skin for your display scale, copies it to `%APPDATA%\vlc\skins\Nocturne.vlt` and points VLC at it. Start VLC and it's there.
-
-To set it up by hand instead, run `.venv\Scripts\python -m nocturne build` and take the file from `dist` that matches your scaling (Settings > System > Display > Scale). In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC.
-
-## Going back
-
-Open Tools > Preferences in VLC, choose "Native style", save and restart. The installer also keeps a copy of your old settings as `%APPDATA%\vlc\vlcrc.before-nocturne`.
-
-## Building and testing
-
-```
+.venv\Scripts\python -m nocturne install            # build for this display and switch VLC to it
 .venv\Scripts\python -m nocturne build              # every scale, into dist\
 .venv\Scripts\python -m nocturne build --scale 1.5  # just one
+.venv\Scripts\python tools\release.py               # skins, installer and SHA256SUMS.txt
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
 
-All of the artwork is drawn by code in `nocturne/`, with Pillow for shapes and resvg for icons. fontTools makes the two adjusted copies of Inter. `tools/capture.py` runs VLC on a hidden desktop and screenshots it (that's where the pictures above came from), and `tools/icons.py` rebuilds the icon set from `design/logo/emblem.png`. The concept art the design was matched against lives in `design/concepts`.
+Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. `tools\release.py` needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.6 or newer for the installer.
+
+All of the artwork is drawn by code in `nocturne/`, with Pillow for shapes and resvg for icons. fontTools makes the two adjusted copies of Inter. `tools/capture.py` runs VLC (or the installer) on a hidden desktop and screenshots it, which is where the pictures above came from. `tools/icons.py` rebuilds the icon set from `design/logo/emblem.png`. The installer script is `installer/Nocturne.iss`, and the concept art the design was matched against lives in `design/concepts`.
 
 ## Credits
 

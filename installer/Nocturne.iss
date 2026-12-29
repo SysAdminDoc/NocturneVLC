@@ -1,0 +1,463 @@
+; Nocturne for VLC: a per-user installer that copies the skin into VLC and switches VLC to it.
+; Build it with tools/release.py, which builds the skins and the wizard art first and passes
+; AppVersion, Dist and Art here.
+;
+; Command line (besides Inno's own /SILENT, /VERYSILENT, /LOG=...):
+;   /SIZE=125        skin size in percent (100, 125, 150, 175 or 200); default: this display's scale
+;   /VLCDIR=<folder> VLC's settings folder; default: %APPDATA%\vlc (a portable VLC keeps its own)
+
+#ifndef AppVersion
+  #error Build this with tools/release.py, which passes /DAppVersion=...
+#endif
+#ifndef Dist
+  #define Dist "..\dist"
+#endif
+#ifndef Art
+  #define Art Dist + "\installer-art"
+#endif
+
+[Setup]
+AppId={{016BC815-7010-4FFA-8142-5513B6E0328F}
+AppName=Nocturne for VLC
+AppVersion={#AppVersion}
+AppVerName=Nocturne {#AppVersion} for VLC
+AppPublisher=SysAdminDoc
+AppPublisherURL=https://github.com/SysAdminDoc/NocturneVLC
+AppSupportURL=https://github.com/SysAdminDoc/NocturneVLC/issues
+AppUpdatesURL=https://github.com/SysAdminDoc/NocturneVLC/releases
+AppCopyright=Copyright (c) 2026 SysAdminDoc
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName=Nocturne
+VersionInfoProductVersion={#AppVersion}
+VersionInfoDescription=Nocturne for VLC Setup
+DefaultDirName={autopf}\NocturneVLC
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+PrivilegesRequired=lowest
+MinVersion=10.0.14393
+OutputDir={#Dist}
+OutputBaseFilename=NocturneVLC-{#AppVersion}-Setup
+SetupIconFile=..\icon.ico
+UninstallDisplayIcon={uninstallexe}
+UninstallDisplayName=Nocturne for VLC
+WizardStyle=modern dark hidebevels includetitlebar
+WizardBackColor=#131316
+WizardSmallImageBackColor=#131316
+WizardImageFile={#Art}\wizard-202.png,{#Art}\wizard-269.png,{#Art}\wizard-336.png,{#Art}\wizard-403.png,{#Art}\wizard-430.png
+WizardSmallImageFile={#Art}\small-58.png,{#Art}\small-77.png,{#Art}\small-97.png,{#Art}\small-116.png,{#Art}\small-124.png
+Compression=lzma2/max
+SolidCompression=yes
+CloseApplications=no
+ShowLanguageDialog=no
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+FinishedHeadingLabel=Nocturne is ready
+FinishedLabelNoIcons=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC's own look, uninstall Nocturne for VLC from Settings > Apps.
+FinishedLabel=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC's own look, uninstall Nocturne for VLC from Settings > Apps.
+
+[Files]
+Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(100)
+Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(125)
+Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(150)
+Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(175)
+Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(200)
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
+Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
+Source: "..\nocturne\icons\LICENSE"; DestDir: "{app}"; DestName: "Lucide-LICENSE.txt"; Flags: ignoreversion
+
+[Registry]
+; what to put back on uninstall; the values are written by ApplySkin below
+Root: HKCU; Subkey: "Software\NocturneVLC"; Flags: uninsdeletekey
+
+[Run]
+Filename: "{code:VlcExe}"; Description: "Start VLC"; Flags: postinstall nowait skipifsilent; Check: HasVlc
+
+[Code]
+const
+  RegKey = 'Software\NocturneVLC';
+  IntfLine = 'intf=skins2,any';
+
+var
+  VlcDir: String;
+  VlcExePath: String;
+  Size: Integer;
+  SizePage: TInputOptionWizardPage;
+
+function GetDpiForSystem: Cardinal;
+  external 'GetDpiForSystem@user32.dll stdcall delayload';
+
+{ ---- where things are ---- }
+
+function SkinsDir(Param: String): String;
+begin
+  Result := VlcDir + '\skins';
+end;
+
+function SkinPath: String;
+begin
+  Result := VlcDir + '\skins\Nocturne.vlt';
+end;
+
+function SizeIs(Value: Integer): Boolean;
+begin
+  Result := Size = Value;
+end;
+
+function VlcExe(Param: String): String;
+begin
+  Result := VlcExePath;
+end;
+
+function HasVlc: Boolean;
+begin
+  Result := VlcExePath <> '';
+end;
+
+function FindVlcExe: String;
+var
+  S: String;
+begin
+  Result := '';
+  { a portable VLC keeps its settings in a folder next to vlc.exe }
+  S := ExtractFilePath(VlcDir) + 'vlc.exe';
+  if FileExists(S) then begin Result := S; Exit; end;
+  if IsWin64 and RegQueryStringValue(HKLM64, 'SOFTWARE\VideoLAN\VLC', '', S) and FileExists(S) then
+    begin Result := S; Exit; end;
+  if RegQueryStringValue(HKLM32, 'SOFTWARE\VideoLAN\VLC', '', S) and FileExists(S) then
+    begin Result := S; Exit; end;
+  if RegQueryStringValue(HKCU, 'SOFTWARE\VideoLAN\VLC', '', S) and FileExists(S) then
+    begin Result := S; Exit; end;
+  if IsWin64 then
+  begin
+    S := ExpandConstant('{commonpf64}\VideoLAN\VLC\vlc.exe');
+    if FileExists(S) then begin Result := S; Exit; end;
+  end;
+  S := ExpandConstant('{commonpf32}\VideoLAN\VLC\vlc.exe');
+  if FileExists(S) then Result := S;
+end;
+
+function IntDistance(A, B: Integer): Integer;
+begin
+  Result := A - B;
+  if Result < 0 then Result := -Result;
+end;
+
+{ The skin is drawn for 100% to 200% in steps of 25; pick the one nearest the display's scale. }
+function DetectSize: Integer;
+var
+  Dpi, Want, I: Integer;
+begin
+  Dpi := 96;
+  try
+    Dpi := GetDpiForSystem;
+  except
+    Log('GetDpiForSystem is not available: ' + GetExceptionMessage);
+  end;
+  if Dpi <= 0 then Dpi := 96;
+  Want := (Dpi * 100) div 96;
+  Result := 100;
+  for I := 1 to 4 do
+    if IntDistance(Want, 100 + I * 25) < IntDistance(Want, Result) then
+      Result := 100 + I * 25;
+  Log('Display: ' + IntToStr(Dpi) + ' dpi, so the ' + IntToStr(Result) + '% skin');
+end;
+
+function SizeFromCommandLine: Integer;
+begin
+  Result := StrToIntDef(ExpandConstant('{param:SIZE|}'), 0);
+  if (Result < 100) or (Result > 200) or (Result mod 25 <> 0) then
+    Result := 0;
+end;
+
+{ ---- VLC must be closed: it saves its settings on exit and would switch the skin back ---- }
+
+function VlcRunning: Boolean;
+var
+  Locator, Service, Found: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''vlc.exe''');
+    Result := Found.Count > 0;
+  except
+    Log('Could not check whether VLC is running: ' + GetExceptionMessage);
+  end;
+end;
+
+function WaitForVlcToClose(const Why: String): Boolean;
+begin
+  Result := True;
+  while VlcRunning do
+    if SuppressibleMsgBox('VLC is open. Close VLC, then click Retry.' + #13#10#13#10 + Why,
+        mbError, MB_RETRYCANCEL, IDCANCEL) = IDCANCEL then
+    begin
+      Result := False;
+      Exit;
+    end;
+end;
+
+{ ---- vlcrc, edited in place: line endings, encoding and every other line stay as they are ---- }
+
+function ReadText(const FileName: String; var Text: String): Boolean;
+var
+  Raw: AnsiString;
+begin
+  Result := LoadStringFromFile(FileName, Raw);
+  if Result then
+    Text := Utf8Decode(Raw);
+end;
+
+function WriteText(const FileName, Text: String): Boolean;
+begin
+  Result := SaveStringToFile(FileName, Utf8Encode(Text), False);
+end;
+
+function LineBreak(const Text: String): String;
+begin
+  if Pos(#13#10, Text) > 0 then
+    Result := #13#10
+  else
+    Result := #10;
+end;
+
+{ First line that sets Key, commented out or not. Positions index into NL + Text. }
+function FindKey(const Padded, NL, Key: String; var First, Last: Integer): Boolean;
+var
+  A, B, P, E: Integer;
+begin
+  A := Pos(NL + Key + '=', Padded);
+  B := Pos(NL + '#' + Key + '=', Padded);
+  if (A > 0) and ((B = 0) or (A < B)) then
+    P := A
+  else
+    P := B;
+  Result := P > 0;
+  if not Result then
+    Exit;
+  First := P + Length(NL);
+  E := Pos(NL, Copy(Padded, First, Length(Padded)));
+  if E = 0 then
+    Last := Length(Padded) + 1
+  else
+    Last := First + E - 1;
+end;
+
+function GetKeyLine(const Text, Key: String): String;
+var
+  NL, Padded: String;
+  First, Last: Integer;
+begin
+  Result := '';
+  NL := LineBreak(Text);
+  Padded := NL + Text;
+  if FindKey(Padded, NL, Key, First, Last) then
+    Result := Copy(Padded, First, Last - First);
+end;
+
+function SetKeyLine(const Text, Key, Line: String): String;
+var
+  NL, Padded: String;
+  First, Last: Integer;
+begin
+  NL := LineBreak(Text);
+  Padded := NL + Text;
+  if FindKey(Padded, NL, Key, First, Last) then
+    Padded := Copy(Padded, 1, First - 1) + Line + Copy(Padded, Last, Length(Padded))
+  else
+  begin
+    { VLC drops the last character of every line as its newline, so a new line needs one }
+    if Copy(Padded, Length(Padded) - Length(NL) + 1, Length(NL)) <> NL then
+      Padded := Padded + NL;
+    Padded := Padded + Line + NL;
+  end;
+  Result := Copy(Padded, Length(NL) + 1, Length(Padded));
+end;
+
+function LineValue(const Line: String): String;
+var
+  P: Integer;
+begin
+  Result := '';
+  P := Pos('=', Line);
+  if P > 0 then
+    Result := Copy(Line, P + 1, Length(Line));
+end;
+
+function PointsAtNocturne(const Line: String): Boolean;
+begin
+  Result := (Line <> '') and (Copy(Line, 1, 1) <> '#') and
+    (CompareText(ExtractFileName(LineValue(Line)), 'Nocturne.vlt') = 0);
+end;
+
+procedure ApplySkin;
+var
+  RcPath, Backup, Text, Saved, PrevIntf, PrevSkin: String;
+begin
+  RcPath := VlcDir + '\vlcrc';
+  Backup := VlcDir + '\vlcrc.before-nocturne';
+  Text := '';
+  if FileExists(RcPath) then
+  begin
+    if not ReadText(RcPath, Text) then
+    begin
+      SuppressibleMsgBox('Setup could not read ' + RcPath + '. The skin is in VLC''s skins folder; ' +
+        'pick it in VLC under Tools > Preferences > Use custom skin.', mbError, MB_OK, IDOK);
+      Exit;
+    end;
+    if not FileExists(Backup) then
+      CopyFile(RcPath, Backup, True);
+  end;
+
+  { remember what to put back on uninstall; a reinstall keeps the first answer }
+  if not RegQueryStringValue(HKCU, RegKey, 'PrevIntf', PrevIntf) then
+  begin
+    PrevIntf := GetKeyLine(Text, 'intf');
+    PrevSkin := GetKeyLine(Text, 'skins2-last');
+    if PointsAtNocturne(PrevSkin) then
+    begin
+      { already on a copy of Nocturne: go by the settings saved before it, if there are any }
+      Saved := '';
+      if FileExists(Backup) and ReadText(Backup, Saved) then
+      begin
+        PrevIntf := GetKeyLine(Saved, 'intf');
+        PrevSkin := GetKeyLine(Saved, 'skins2-last');
+      end;
+      if PointsAtNocturne(PrevSkin) or (Saved = '') then
+      begin
+        PrevIntf := '';
+        PrevSkin := '';
+      end;
+    end;
+    RegWriteStringValue(HKCU, RegKey, 'PrevIntf', PrevIntf);
+    RegWriteStringValue(HKCU, RegKey, 'PrevSkin', PrevSkin);
+  end;
+  RegWriteStringValue(HKCU, RegKey, 'VlcDir', VlcDir);
+  RegWriteStringValue(HKCU, RegKey, 'Skin', SkinPath);
+
+  Text := SetKeyLine(Text, 'intf', IntfLine);
+  Text := SetKeyLine(Text, 'skins2-last', 'skins2-last=' + SkinPath);
+  if WriteText(RcPath, Text) then
+    Log('VLC set to use ' + SkinPath + ' in ' + RcPath)
+  else
+    SuppressibleMsgBox('Setup could not save ' + RcPath + '. The skin is in VLC''s skins folder; ' +
+      'pick it in VLC under Tools > Preferences > Use custom skin.', mbError, MB_OK, IDOK);
+end;
+
+procedure RestoreSkin;
+var
+  Dir, Skin, PrevIntf, PrevSkin, RcPath, Text: String;
+begin
+  if not RegQueryStringValue(HKCU, RegKey, 'VlcDir', Dir) then
+    Exit;
+  RegQueryStringValue(HKCU, RegKey, 'Skin', Skin);
+  RegQueryStringValue(HKCU, RegKey, 'PrevIntf', PrevIntf);
+  RegQueryStringValue(HKCU, RegKey, 'PrevSkin', PrevSkin);
+  RcPath := Dir + '\vlcrc';
+  if not (FileExists(RcPath) and ReadText(RcPath, Text)) then
+    Exit;
+  if CompareText(LineValue(GetKeyLine(Text, 'skins2-last')), Skin) <> 0 then
+  begin
+    Log('VLC uses another skin now, so its settings stay as they are');
+    Exit;
+  end;
+  if PrevSkin = '' then
+    PrevSkin := '#skins2-last=';
+  Text := SetKeyLine(Text, 'skins2-last', PrevSkin);
+  if GetKeyLine(Text, 'intf') = IntfLine then
+  begin
+    if PrevIntf = '' then
+      PrevIntf := '#intf=';
+    Text := SetKeyLine(Text, 'intf', PrevIntf);
+  end;
+  if WriteText(RcPath, Text) then
+    Log('Put back VLC''s earlier skin settings in ' + RcPath)
+  else
+    Log('Could not save ' + RcPath);
+end;
+
+{ ---- Setup events ---- }
+
+function InitializeSetup: Boolean;
+var
+  Saved: String;
+begin
+  VlcDir := ExpandConstant('{param:VLCDIR|}');
+  if (VlcDir = '') and RegQueryStringValue(HKCU, RegKey, 'VlcDir', Saved) then
+    VlcDir := Saved;
+  if VlcDir = '' then
+    VlcDir := ExpandConstant('{userappdata}\vlc');
+  VlcDir := RemoveBackslashUnlessRoot(VlcDir);
+  VlcExePath := FindVlcExe;
+  Size := SizeFromCommandLine;
+  if Size = 0 then
+    Size := DetectSize;
+  Log('VLC settings folder: ' + VlcDir + '; VLC: ' + VlcExePath);
+  Result := True;
+end;
+
+procedure InitializeWizard;
+var
+  I, Detected, Step: Integer;
+  Caption: String;
+begin
+  SizePage := CreateInputOptionPage(wpWelcome, 'Skin size', 'Pick the size that matches your display.',
+    'Nocturne is drawn separately for each Windows display scale, so text and icons stay sharp. ' +
+    'The marked size matches this PC (Settings > System > Display > Scale).', True, False);
+  Detected := DetectSize;
+  for I := 0 to 4 do
+  begin
+    Step := 100 + I * 25;
+    Caption := IntToStr(Step) + '%';
+    if Step = Detected then
+      Caption := Caption + '   (this display)';
+    SizePage.Add(Caption);
+  end;
+  SizePage.SelectedValueIndex := (Size - 100) div 25;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = SizePage.ID then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  if CurPageID = SizePage.ID then
+    Size := 100 + SizePage.SelectedValueIndex * 25;
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := '';
+  if not WaitForVlcToClose('VLC saves its settings when it closes, so it would switch the skin back.') then
+    Result := 'VLC is still open. Close VLC and run Setup again.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    ApplySkin;
+end;
+
+{ ---- Uninstall events ---- }
+
+function InitializeUninstall: Boolean;
+begin
+  Result := UninstallSilent or
+    WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    RestoreSkin;
+end;

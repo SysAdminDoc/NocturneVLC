@@ -5,7 +5,7 @@
 - Mark 100% on the volume wedge. VLC skins scale volume to 200%, so 100% sits in the middle and reads like half volume. A small tick at the midpoint of the wedge frames would fix that.
 - Minimal layout to match VLC's View > Minimal Interface: controls and seek bar only, no playlist.
 - Light variant built from the same code with a second palette.
-- Prebuilt `.vlt` files on a GitHub release so people can install without Python. Waits on the first release.
+- Sign the installer through SignPath Foundation's free open source program once the project has the downloads and history it asks for, so SmartScreen stops warning on first run.
 
 ## Limits of VLC skins
 

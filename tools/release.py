@@ -1,0 +1,132 @@
+"""Build what a release ships into dist/: the five skins, the Windows installer and SHA256SUMS.txt.
+
+    .venv\\Scripts\\python tools\\release.py
+
+Needs Inno Setup 6.6 or newer (dark wizard style). ISCC.exe is looked up in the ISCC environment
+variable, then on PATH, then in Inno Setup's default install folders.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
+
+from nocturne import SCALES, __version__  # noqa: E402
+from nocturne import palette as C  # noqa: E402
+from nocturne.__main__ import _build  # noqa: E402
+
+DIST = ROOT / "dist"
+ART = DIST / "installer-art"
+FONTS = ROOT / "nocturne" / "fonts"
+# image areas Inno Setup 6.6+ uses at 100% to 200% (its WizardImageFile and WizardSmallImageFile docs)
+WIZARD_SIZES = [(202, 386), (269, 515), (336, 643), (403, 772), (430, 824)]
+SMALL_SIZES = [58, 77, 97, 116, 124]
+
+
+def find_iscc() -> Path:
+    candidates = [os.environ.get("ISCC", ""), shutil.which("ISCC") or ""]
+    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles(x86)", ""),
+                 os.environ.get("ProgramFiles", "")):
+        if base:
+            candidates += [str(Path(base) / "Programs" / "Inno Setup 6" / "ISCC.exe"),
+                           str(Path(base) / "Inno Setup 6" / "ISCC.exe")]
+    for c in candidates:
+        if c and Path(c).is_file():
+            return Path(c)
+    raise SystemExit("ISCC.exe not found. Install Inno Setup 6.6 or newer, or set ISCC to its path.")
+
+
+def hex_rgb(h: str) -> tuple[int, int, int]:
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def emblem() -> Image.Image:
+    img = Image.open(ROOT / "design" / "logo" / "emblem.png").convert("RGBA")
+    a = img.getchannel("A").point(lambda v: 0 if v < 12 else v)  # same cleanup as tools/icons.py
+    img.putalpha(a)
+    img = img.crop(img.getbbox())
+    side = max(img.size)
+    square = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    square.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
+    return square
+
+
+def centered_text(draw: ImageDraw.ImageDraw, w: int, y: int, text: str, font, fill) -> None:
+    left, _, right, _ = draw.textbbox((0, 0), text, font=font)
+    draw.text(((w - (right - left)) / 2 - left, y), text, font=font, fill=fill)
+
+
+def wizard_image(mark: Image.Image, w: int, h: int) -> Image.Image:
+    top, bottom = hex_rgb(C.MENU_BG), hex_rgb(C.STAGE_BG)
+    img = Image.new("RGB", (w, h))
+    px = ImageDraw.Draw(img)
+    for y in range(h):
+        t = y / max(1, h - 1)
+        px.line([(0, y), (w, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(top, bottom)))
+
+    size = round(w * 0.6)
+    cx, cy = w // 2, round(h * 0.36)
+    glow = Image.new("L", (w, h), 0)
+    r = round(size * 0.62)
+    ImageDraw.Draw(glow).ellipse([cx - r, cy - r, cx + r, cy + r], fill=46)
+    glow = glow.filter(ImageFilter.GaussianBlur(size * 0.22))
+    img.paste(Image.new("RGB", (w, h), hex_rgb(C.ACCENT)), (0, 0), glow)
+
+    m = mark.resize((size, size), Image.LANCZOS)
+    img.paste(m, (cx - size // 2, cy - size // 2), m)
+
+    d = ImageDraw.Draw(img)
+    title = ImageFont.truetype(str(FONTS / "Inter-SemiBold.ttf"), round(w * 0.135))
+    sub = ImageFont.truetype(str(FONTS / "Inter-Regular.ttf"), round(w * 0.062))
+    y = cy + size // 2 + round(w * 0.11)
+    centered_text(d, w, y, "Nocturne", title, hex_rgb(C.TEXT))
+    centered_text(d, w, y + round(w * 0.19), "for VLC media player", sub, hex_rgb(C.TEXT_3))
+    return img
+
+
+def installer_art() -> None:
+    ART.mkdir(parents=True, exist_ok=True)
+    mark = emblem()
+    for w, h in WIZARD_SIZES:
+        wizard_image(mark, w, h).save(ART / f"wizard-{w}.png", optimize=True)
+    for s in SMALL_SIZES:
+        mark.resize((s, s), Image.LANCZOS).save(ART / f"small-{s}.png", optimize=True)
+
+
+def compile_installer() -> Path:
+    cmd = [str(find_iscc()), f"/DAppVersion={__version__}", f"/DDist={DIST}", f"/DArt={ART}",
+           str(ROOT / "installer" / "Nocturne.iss")]
+    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if proc.returncode != 0:
+        sys.stderr.write(proc.stdout[-4000:] + proc.stderr[-2000:])
+        raise SystemExit(f"ISCC failed with exit code {proc.returncode}")
+    out = DIST / f"NocturneVLC-{__version__}-Setup.exe"
+    if not out.is_file():
+        raise SystemExit(f"ISCC finished but {out.name} is missing")
+    return out
+
+
+def main() -> int:
+    if DIST.exists():
+        shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
+    vlts = _build(SCALES, DIST)
+    installer_art()
+    setup = compile_installer()
+    print(f"built {setup.name}: {setup.stat().st_size // 1024} KB")
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in [setup, *vlts]]
+    (DIST / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    print("wrote SHA256SUMS.txt")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
