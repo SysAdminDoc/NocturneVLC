@@ -91,6 +91,12 @@ const
   EnvKey = 'Environment';
   EnvName = 'VLC_PLUGIN_PATH';
   EngineDll = 'libnocturne_plugin.dll';
+  { VLC's own dark mode (Preferences > Interface > Enable Dark Mode): Qt's menus and dialogs go dark with
+    the Fusion style, and the engine draws the skin's own menus dark to match }
+  DarkLine = 'qt-dark-palette=1';
+  QtIni = 'vlc-qt-interface.ini';
+  QtStyle = 'Fusion';
+  NoValue = '<none>';
 
 var
   VlcDir: String;
@@ -475,9 +481,18 @@ begin
   end;
   RegWriteStringValue(HKCU, RegKey, 'VlcDir', VlcDir);
   RegWriteStringValue(HKCU, RegKey, 'Skin', SkinPath);
+  { dark mode came with 0.0.3, so an upgrade records it separately from the skin settings above }
+  if not RegValueExists(HKCU, RegKey, 'PrevDark') then
+    RegWriteStringValue(HKCU, RegKey, 'PrevDark', GetKeyLine(Text, 'qt-dark-palette'));
+  if not RegValueExists(HKCU, RegKey, 'PrevQtStyle') then
+    RegWriteStringValue(HKCU, RegKey, 'PrevQtStyle',
+      GetIniString('MainWindow', 'QtStyle', NoValue, VlcDir + '\' + QtIni));
 
   Text := SetKeyLine(Text, 'intf', IntfLine);
   Text := SetKeyLine(Text, 'skins2-last', 'skins2-last=' + SkinPath);
+  Text := SetKeyLine(Text, 'qt-dark-palette', DarkLine);
+  if not SetIniString('MainWindow', 'QtStyle', QtStyle, VlcDir + '\' + QtIni) then
+    Log('Could not set the Qt style in ' + VlcDir + '\' + QtIni);
   if WriteText(RcPath, Text) then
     Log('VLC set to use ' + SkinPath + ' in ' + RcPath)
   else
@@ -515,6 +530,36 @@ begin
     Log('Put back VLC''s earlier skin settings in ' + RcPath)
   else
     Log('Could not save ' + RcPath);
+end;
+
+{ Dark mode goes back to what it was, unless it was changed since }
+procedure RestoreDarkMode;
+var
+  Dir, PrevDark, PrevStyle, RcPath, Ini, Text: String;
+begin
+  if not RegQueryStringValue(HKCU, RegKey, 'VlcDir', Dir) then
+    Exit;
+  RcPath := Dir + '\vlcrc';
+  if RegQueryStringValue(HKCU, RegKey, 'PrevDark', PrevDark) and FileExists(RcPath) and
+     ReadText(RcPath, Text) and (GetKeyLine(Text, 'qt-dark-palette') = DarkLine) then
+  begin
+    if PrevDark = '' then
+      PrevDark := '#qt-dark-palette=0';
+    if WriteText(RcPath, SetKeyLine(Text, 'qt-dark-palette', PrevDark)) then
+      Log('Put back VLC''s dark mode setting')
+    else
+      Log('Could not save ' + RcPath);
+  end;
+  Ini := Dir + '\' + QtIni;
+  if RegQueryStringValue(HKCU, RegKey, 'PrevQtStyle', PrevStyle) and
+     (GetIniString('MainWindow', 'QtStyle', '', Ini) = QtStyle) then
+  begin
+    if PrevStyle = NoValue then
+      DeleteIniEntry('MainWindow', 'QtStyle', Ini)
+    else
+      SetIniString('MainWindow', 'QtStyle', PrevStyle, Ini);
+    Log('Put back VLC''s interface style');
+  end;
 end;
 
 { ---- Setup events ---- }
@@ -607,6 +652,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RestoreSkin;
+    RestoreDarkMode;
     RemovePluginPath;
   end;
 end;

@@ -11,7 +11,8 @@
 
 These come from VLC itself. A skin can't change them, so they're listed here instead of in the README.
 
-- Drop-down menus and dialogs (Open File, Preferences, Media Information) are VLC's own Windows windows and keep VLC's light style. VLC 4 has a dark interface of its own once it ships.
+- The Open File, Open Folder and Change Skin dialogs are Windows' own file dialogs and look the way Windows draws them.
+- VLC's dark mode colors its menus and dialogs, and the engine's dark menus copy them: highlights take the Windows accent color, not the skin's orange.
 - The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.

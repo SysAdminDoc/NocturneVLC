@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Dark menus and dialogs. The installer turns on VLC's own dark mode, so the Playback, Audio, Video, Subtitle and Help menus, the right-click menu and VLC's dialogs (Preferences, Media Information and the rest) are dark. Uninstalling puts VLC's earlier setting back.
+- The skin's Media, Tools and View menus are dark too when VLC's dark mode is on, drawn by the engine to match VLC's own dark menus.
+- The README no longer says VLC 3 has no dark mode. Recent 3.0 releases have one for the native interface.
+- `tools/capture.py` can press Escape, Enter, Tab and the arrow keys, which reach an open menu.
+
 ## v0.0.2 - 2026-12-29
 
 - Maximize stops at the taskbar. VLC's skin engine used to cover the whole monitor, so Windows treated VLC as a fullscreen app and the taskbar disappeared.

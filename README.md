@@ -15,7 +15,7 @@
 
 ![Nocturne in VLC, showing the playlist view](docs/screenshots/library.png)
 
-VLC 3 on Windows has no dark mode. Its interface ignores the Windows dark setting, and most dark skins swap the window for a compact player that doesn't look like VLC anymore. Nocturne keeps everything where VLC puts it. You still get the title bar, the full menu bar, the docked playlist with its sidebar and art box, the seek bar with both times, the usual row of controls and the volume wedge. The whole window is dark, and VLC orange is the one accent color.
+VLC 3 starts out light on Windows. Recent versions have a basic dark mode for the native interface, and most dark skins swap the window for a compact player that doesn't look like VLC anymore. Nocturne keeps everything where VLC puts it. You still get the title bar, the full menu bar, the docked playlist with its sidebar and art box, the seek bar with both times, the usual row of controls and the volume wedge. The whole window is dark, and VLC orange is the one accent color.
 
 ## What you get
 
@@ -26,6 +26,7 @@ VLC 3 on Windows has no dark mode. Its interface ignores the Windows dark settin
 - Floating controls in fullscreen.
 - Loop all, loop one and shuffle, lit orange when they're on.
 - Resizing from the right edge, the bottom edge or the corner grip.
+- Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
 - Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp.
 
 | Now playing | Video with the playlist open |
@@ -44,11 +45,13 @@ Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it an
 
 Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin engine with its Windows window bugs fixed. With it, maximize stops at the taskbar instead of covering it, and dragging a maximized window restores it. VLC also reopens maximized at the size you had before. VLC's own files stay as they are. The engine loads from Nocturne's folder through the `VLC_PLUGIN_PATH` user environment variable, and if it ever can't load, VLC uses its own skin engine with the same skin.
 
+It turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. The engine draws the skin's Media, Tools and View menus to match. Windows' own file dialogs keep whatever look Windows gives them.
+
 To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
 ## Going back
 
-Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the engine and puts back the skin setting VLC had before, or VLC's own look if you weren't using a skin. If you'd rather keep Nocturne installed, open Tools > Preferences in VLC, choose "Native style", save and restart.
+Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the engine and puts back the skin and dark mode settings VLC had before, or VLC's own look if you weren't using a skin. If you'd rather keep Nocturne installed, open Tools > Preferences in VLC, choose "Native style", save and restart.
 
 ## Building from source
 
