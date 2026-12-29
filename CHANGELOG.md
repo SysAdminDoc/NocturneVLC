@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.0.3 - 2026-12-29
 
 - Dark menus and dialogs. The installer turns on VLC's own dark mode, so the Playback, Audio, Video, Subtitle and Help menus, the right-click menu and VLC's dialogs (Preferences, Media Information and the rest) are dark. Uninstalling puts VLC's earlier setting back.
 - The skin's Media, Tools and View menus are dark too when VLC's dark mode is on, drawn by the engine to match VLC's own dark menus.

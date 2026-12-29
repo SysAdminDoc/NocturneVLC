@@ -7,7 +7,7 @@
 <p align="center">A dark skin for VLC media player 3 that keeps VLC's own layout.</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.0.2-FF8800" alt="Version 0.0.2">
+  <img src="https://img.shields.io/badge/version-0.0.3-FF8800" alt="Version 0.0.3">
   <img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license">
   <img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Windows">
   <img src="https://img.shields.io/badge/VLC-3.0-FF8800" alt="VLC 3.0">
@@ -37,7 +37,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 
 ## Install
 
-You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.2-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display, so in most cases you just click Install. The next time VLC starts, it's in Nocturne.
+You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.3-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display, so in most cases you just click Install. The next time VLC starts, it's in Nocturne.
 
 The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
 
