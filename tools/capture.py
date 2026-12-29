@@ -9,9 +9,14 @@ The private desktop keeps the app off the user's screen. Optional environment va
   DESK_STEPS="..."        semicolon-separated steps run after the first capture, against the biggest
                           window (coordinates are window pixels):
                             click:x,y   move:x,y   wait:seconds   snap:name
+                            rect   (prints the biggest window's screen rectangle)
+                            down:x,y   drag:dx,dy   up   (a left-button drag; drag offsets are screen
+                                                       pixels from the down point, so they still land
+                                                       right while the window moves under the pointer)
                             button:Caption   (clicks the child button with that text, & ignored)
                             wheel:x,y,up|down   (a wheel notch to the deepest window under the point,
                                                  the way Windows routes it to the window under the pointer)
+                          A negative x or y in click, move and down counts from the right or bottom edge.
 """
 import ctypes, os, sys, time, uuid
 from ctypes import wintypes
@@ -172,12 +177,51 @@ if resize and windows():
 snap('')
 
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
+
+
+def window_point(hwnd, arg):
+    """'x,y' in window pixels, negative values counted from the right or bottom edge."""
+    px, py = (int(v) for v in arg.split(','))
+    _, _, w, h = rect(hwnd)
+    return (px + w if px < 0 else px), (py + h if py < 0 else py)
+
+
+def client_lparam(hwnd, sx, sy):
+    left, top, _, _ = rect(hwnd)
+    return ((sy - top) << 16) | ((sx - left) & 0xFFFF)
+
+
+drag = None  # (hwnd, screen x, screen y) of the button-down point
+last_drag = None  # screen point of the latest drag step
 for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').split(';'))):
     kind, _, arg = step.partition(':')
     if kind == 'wait':
         time.sleep(float(arg))
     elif kind == 'snap':
         snap(arg + '_')
+    elif kind == 'rect':
+        print('rect', rect(biggest()))
+    elif kind == 'down':
+        hwnd = biggest()
+        px, py = window_point(hwnd, arg)
+        left, top, _, _ = rect(hwnd)
+        drag = (hwnd, left + px, top + py)
+        user32.PostMessageW(hwnd, WM_MOUSEMOVE, 0, (py << 16) | px)
+        time.sleep(0.15)
+        user32.PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, (py << 16) | px)
+        time.sleep(0.3)
+    elif kind == 'drag':
+        hwnd, sx, sy = drag
+        dx, dy = (int(v) for v in arg.split(','))
+        user32.PostMessageW(hwnd, WM_MOUSEMOVE, MK_LBUTTON, client_lparam(hwnd, sx + dx, sy + dy))
+        last_drag = (sx + dx, sy + dy)
+        time.sleep(0.4)
+    elif kind == 'up':
+        hwnd, sx, sy = drag
+        ux, uy = last_drag or (sx, sy)
+        user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, client_lparam(hwnd, ux, uy))
+        drag = last_drag = None
+        time.sleep(0.6)
     elif kind == 'wheel':
         sx, sy, direction = arg.split(',')
         top = biggest()
@@ -212,9 +256,9 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         user32.PostMessageW(hits[0], 0x00F5, 0, 0)  # BM_CLICK
         time.sleep(1.0)
     elif kind in ('click', 'move'):
-        px, py = (int(v) for v in arg.split(','))
-        lp = (py << 16) | (px & 0xFFFF)
         hwnd = biggest()
+        px, py = window_point(hwnd, arg)
+        lp = (py << 16) | (px & 0xFFFF)
         user32.PostMessageW(hwnd, WM_MOUSEMOVE, 0, lp)
         time.sleep(0.15)
         if kind == 'click':
