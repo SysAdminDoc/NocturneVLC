@@ -253,10 +253,22 @@ index ede1f87..d0a8f36 100644
      void raiseAll() const;
  
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
-index a144d62..e3c6b4d 100644
+index a144d62..e20e77a 100644
 --- a/win32/win32_factory.cpp
 +++ b/win32/win32_factory.cpp
-@@ -409,6 +409,39 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
+@@ -67,6 +67,11 @@ LRESULT CALLBACK Win32Factory::Win32Proc( HWND hwnd, UINT uMsg,
+     Win32Factory *pFactory = (Win32Factory*)Win32Factory::instance( p_intf );
+     GenericWindow *pWin = pFactory->m_windowMap[hwnd];
+ 
++    // dark popup menus are drawn by their owner window (see Win32Popup)
++    LRESULT menuResult;
++    if( Win32Popup::handleMenuMessage( hwnd, uMsg, wParam, lParam, &menuResult ) )
++        return menuResult;
++
+     if( hwnd == pFactory->getParentWindow() )
+     {
+         if( uMsg == WM_SYSCOMMAND )
+@@ -409,6 +414,39 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
  }
  
  
@@ -315,3 +327,304 @@ index 62cd20a..0f9e29e 100644
      /// Get the position of the mouse
      virtual void getMousePos( int &rXPos, int &rYPos ) const;
  
+diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
+index f508b58..f65413a 100644
+--- a/win32/win32_popup.cpp
++++ b/win32/win32_popup.cpp
+@@ -30,9 +30,101 @@
+ const UINT TPM_NOANIMATION = 0x4000L;
+ #endif
+ 
++namespace
++{
++    // VLC's dark Qt palette (modules/gui/qt/qt.cpp) the way the Fusion style paints a menu with it,
++    // so these menus match the ones Qt draws for VLC
++    const COLORREF kBackground = RGB( 19, 19, 19 );
++    const COLORREF kBorder = RGB( 21, 21, 21 );
++    const COLORREF kText = RGB( 255, 255, 255 );
++    const COLORREF kTextDisabled = RGB( 138, 138, 138 );
++    const COLORREF kSeparator = RGB( 58, 58, 58 );
++    bool s_darkMenus = false;
++    intf_thread_t *s_pIntf = NULL;
++    HWND s_lastMenuWindow = NULL;
++
++    HMODULE dwmapi()
++    {
++        static HMODULE h = LoadLibraryW( L"dwmapi.dll" );
++        return h;
++    }
++
++    // the Windows accent color, as VLC's Qt interface reads it
++    COLORREF accentColor()
++    {
++        typedef HRESULT (WINAPI *GetColorization)( DWORD *, BOOL * );
++        GetColorization fn = dwmapi() ?
++            (GetColorization)GetProcAddress( dwmapi(), "DwmGetColorizationColor" ) : NULL;
++        DWORD color = 0;
++        BOOL opaque = FALSE;
++        if( fn && SUCCEEDED( fn( &color, &opaque ) ) )
++            return RGB( ( color >> 16 ) & 0xFF, ( color >> 8 ) & 0xFF, color & 0xFF );
++        return RGB( 42, 130, 218 );
++    }
++
++    // QColor::darker() for an opaque color: every channel divided by factor / 100
++    COLORREF darker( COLORREF c, int factor )
++    {
++        return RGB( GetRValue( c ) * 100 / factor, GetGValue( c ) * 100 / factor,
++                    GetBValue( c ) * 100 / factor );
++    }
++
++    HFONT menuFont()
++    {
++        static HFONT font = NULL;
++        if( !font )
++        {
++            NONCLIENTMETRICSW ncm;
++            ncm.cbSize = sizeof( ncm );
++            if( SystemParametersInfoW( SPI_GETNONCLIENTMETRICS, sizeof( ncm ), &ncm, 0 ) )
++                font = CreateFontIndirectW( &ncm.lfMenuFont );
++        }
++        return font ? font : (HFONT)GetStockObject( DEFAULT_GUI_FONT );
++    }
++
++    int scaled( HDC hdc, int px )
++    {
++        return MulDiv( px, GetDeviceCaps( hdc, LOGPIXELSY ), 96 );
++    }
++
++    // a dark border for a menu window on Windows 11 (DWMWA_BORDER_COLOR, which older Windows
++    // ignores), set once per menu window
++    void darkenBorder( HWND menuWindow )
++    {
++        if( !menuWindow || menuWindow == s_lastMenuWindow )
++            return;
++        s_lastMenuWindow = menuWindow;
++        typedef HRESULT (WINAPI *SetAttribute)( HWND, DWORD, LPCVOID, DWORD );
++        static SetAttribute fn = dwmapi() ?
++            (SetAttribute)GetProcAddress( dwmapi(), "DwmSetWindowAttribute" ) : NULL;
++        if( !fn )
++            return;
++        COLORREF border = kBorder;
++        HRESULT hr = fn( menuWindow, 34, &border, sizeof( border ) );
++        if( s_pIntf )
++            msg_Dbg( s_pIntf, "dark menu border: 0x%lx", (unsigned long)hr );
++    }
++
++    // popup menu windows (class #32768) belong to the thread that opened the menu, this one
++    BOOL CALLBACK darkenMenuWindow( HWND hwnd, LPARAM )
++    {
++        wchar_t name[8];
++        if( GetClassNameW( hwnd, name, 8 ) && !wcscmp( name, L"#32768" ) )
++            darkenBorder( hwnd );
++        return TRUE;
++    }
++
++    void fill( HDC hdc, const RECT &r, COLORREF color )
++    {
++        HBRUSH brush = CreateSolidBrush( color );
++        FillRect( hdc, &r, brush );
++        DeleteObject( brush );
++    }
++}
++
+ 
+ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+-    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow )
++    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow ), m_dark( false ), m_hBackground( NULL )
+ {
+     // Create the popup menu
+     m_hMenu = CreatePopupMenu();
+@@ -42,6 +134,21 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+         msg_Err( getIntf(), "CreatePopupMenu failed" );
+         return;
+     }
++
++    // Dark when VLC's dark mode is on; the option belongs to the Qt module, so check it exists
++    m_dark = config_FindConfig( "qt-dark-palette" ) != NULL &&
++             var_InheritBool( getIntf(), "qt-dark-palette" );
++    if( m_dark )
++    {
++        s_darkMenus = true;
++        s_pIntf = getIntf();
++        m_hBackground = CreateSolidBrush( kBackground );
++        MENUINFO menuInfo;
++        menuInfo.cbSize = sizeof( MENUINFO );
++        menuInfo.fMask = MIM_BACKGROUND;
++        menuInfo.hbrBack = m_hBackground;
++        SetMenuInfo( m_hMenu, &menuInfo );
++    }
+ }
+ 
+ 
+@@ -49,6 +156,8 @@ Win32Popup::~Win32Popup()
+ {
+     if( m_hMenu )
+         DestroyMenu( m_hMenu );
++    if( m_hBackground )
++        DeleteObject( m_hBackground );
+ }
+ 
+ 
+@@ -74,10 +183,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+ //     menuItem.fType = MFT_STRING;
+     menuItem.fMask = MIIM_ID | MIIM_STRING;
+     menuItem.wID = pos;
+-    menuItem.dwTypeData = ToT(rLabel.c_str());
+-    menuItem.cch = rLabel.size();
++    wchar_t *label = ToT(rLabel.c_str());
++    if( !label )
++        return;
++    menuItem.dwTypeData = label;
++    menuItem.cch = wcslen( label );
++    if( m_dark )
++    {
++        // drawn by handleMenuMessage(), which reads the label from the item data
++        m_labels.push_back( std::wstring( label ) );
++        menuItem.fMask |= MIIM_FTYPE | MIIM_DATA;
++        menuItem.fType = MFT_OWNERDRAW;
++        menuItem.dwItemData = (ULONG_PTR)m_labels.back().c_str();
++    }
+ 
+     InsertMenuItem( m_hMenu, findInsertionPoint( pos ), TRUE, &menuItem );
++    free( label );
+ }
+ 
+ 
+@@ -87,11 +208,101 @@ void Win32Popup::addSeparator( int pos )
+     sepItem.cbSize = sizeof( MENUITEMINFO );
+     sepItem.fMask = MIIM_FTYPE;
+     sepItem.fType = MFT_SEPARATOR;
++    if( m_dark )
++    {
++        sepItem.fMask |= MIIM_DATA;
++        sepItem.fType |= MFT_OWNERDRAW;
++        sepItem.dwItemData = 0;
++    }
+ 
+     InsertMenuItem( m_hMenu, findInsertionPoint( pos ), TRUE, &sepItem );
+ }
+ 
+ 
++bool Win32Popup::handleMenuMessage( HWND hwnd, UINT uMsg, WPARAM wParam,
++                                    LPARAM lParam, LRESULT *pResult )
++{
++    switch( uMsg )
++    {
++    case WM_MEASUREITEM:
++    {
++        MEASUREITEMSTRUCT *pMeasure = (MEASUREITEMSTRUCT *)lParam;
++        if( !pMeasure || pMeasure->CtlType != ODT_MENU )
++            return false;
++        HDC hdc = GetDC( hwnd );
++        const wchar_t *label = (const wchar_t *)pMeasure->itemData;
++        if( !label )
++        {
++            pMeasure->itemWidth = 0;
++            pMeasure->itemHeight = scaled( hdc, 9 );
++        }
++        else
++        {
++            HGDIOBJ oldFont = SelectObject( hdc, menuFont() );
++            SIZE size = { 0, 0 };
++            GetTextExtentPoint32W( hdc, label, wcslen( label ), &size );
++            SelectObject( hdc, oldFont );
++            pMeasure->itemWidth = size.cx + scaled( hdc, 60 );
++            pMeasure->itemHeight = size.cy + scaled( hdc, 10 );
++        }
++        ReleaseDC( hwnd, hdc );
++        *pResult = TRUE;
++        return true;
++    }
++    case WM_DRAWITEM:
++    {
++        DRAWITEMSTRUCT *pDraw = (DRAWITEMSTRUCT *)lParam;
++        if( !pDraw || pDraw->CtlType != ODT_MENU )
++            return false;
++        HDC hdc = pDraw->hDC;
++        EnumThreadWindows( GetCurrentThreadId(), darkenMenuWindow, 0 );
++        RECT r = pDraw->rcItem;
++        const wchar_t *label = (const wchar_t *)pDraw->itemData;
++        bool disabled = ( pDraw->itemState & ( ODS_GRAYED | ODS_DISABLED ) ) != 0;
++        bool selected = ( pDraw->itemState & ODS_SELECTED ) != 0 && !disabled;
++        if( !label )
++        {
++            fill( hdc, r, kBackground );
++            int y = ( r.top + r.bottom ) / 2;
++            RECT line = { r.left + scaled( hdc, 5 ), y, r.right - scaled( hdc, 5 ), y + 1 };
++            fill( hdc, line, kSeparator );
++        }
++        else
++        {
++            if( selected )
++            {
++                COLORREF accent = accentColor();
++                fill( hdc, r, accent );
++                HBRUSH outline = CreateSolidBrush( darker( accent, 125 ) );
++                FrameRect( hdc, &r, outline );
++                DeleteObject( outline );
++            }
++            else
++                fill( hdc, r, kBackground );
++            SetBkMode( hdc, TRANSPARENT );
++            SetTextColor( hdc, disabled ? kTextDisabled : kText );
++            HGDIOBJ oldFont = SelectObject( hdc, menuFont() );
++            RECT text = r;
++            text.left += scaled( hdc, 28 );
++            text.right -= scaled( hdc, 12 );
++            UINT format = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS;
++            if( pDraw->itemState & ODS_NOACCEL )
++                format |= DT_HIDEPREFIX;
++            DrawTextW( hdc, label, -1, &text, format );
++            SelectObject( hdc, oldFont );
++        }
++        *pResult = TRUE;
++        return true;
++    }
++    case WM_ENTERIDLE:
++        if( s_darkMenus && wParam == MSGF_MENU )
++            darkenBorder( (HWND)lParam );
++        return false;
++    }
++    return false;
++}
++
++
+ unsigned int Win32Popup::findInsertionPoint( unsigned int pos ) const
+ {
+     // For this simple algorithm, we rely on the fact that in the final state
+diff --git a/win32/win32_popup.hpp b/win32/win32_popup.hpp
+index d79eb9b..53c434b 100644
+--- a/win32/win32_popup.hpp
++++ b/win32/win32_popup.hpp
+@@ -26,6 +26,8 @@
+ 
+ #include "../src/os_popup.hpp"
+ #include <windows.h>
++#include <list>
++#include <string>
+ 
+ 
+ /// Win32 implementation of OSPopup
+@@ -51,11 +53,22 @@ public:
+     /// Return the position of the item identified by the given id
+     virtual int getPosFromId( int id ) const { return id; }
+ 
++    /// Draw dark popup menus: handles WM_MEASUREITEM, WM_DRAWITEM and WM_ENTERIDLE for the
++    /// window that owns the menus, returning true when the message was handled
++    static bool handleMenuMessage( HWND hwnd, UINT uMsg, WPARAM wParam,
++                                   LPARAM lParam, LRESULT *pResult );
++
+ private:
+     /// Menu handle
+     HMENU m_hMenu;
+     /// Handle of the window which will receive the menu events
+     HWND m_hWnd;
++    /// Whether the menu is drawn dark (VLC's dark mode is on)
++    bool m_dark;
++    /// Background brush of a dark menu
++    HBRUSH m_hBackground;
++    /// Labels of a dark menu's items, which the items point to
++    std::list<std::wstring> m_labels;
+ 
+     /**
+      * Find the item before which to insert another item so that the

@@ -10,6 +10,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - Dragging a maximized window by its title bar restores it under the pointer, like any other Windows window.
 - A maximized window is saved with its normal size and opens maximized next time. skins2 saved the maximized size as the window size, so VLC came back unmaximized and still covering the taskbar.
 - A window saved on a monitor that's since been unplugged opens on the main screen.
+- With VLC's dark mode on (Preferences > Interface > Enable Dark Mode, which the installer turns on), the skin's own popup menus are drawn dark in VLC's dark palette, matching the menus VLC draws. skins2 always left them light. On Windows 11 the engine also asks Windows to draw the menu border dark.
 
 Any skins2 skin works with it, not just Nocturne.
 
