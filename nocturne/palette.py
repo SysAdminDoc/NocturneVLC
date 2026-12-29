@@ -1,0 +1,33 @@
+"""Colors, sampled from the approved concept (design/concepts/concept-a-2.png)."""
+
+TITLE_BG = "#131316"
+MENU_BG = "#19191D"
+SIDEBAR_BG = "#161619"
+LIST_BG = "#131317"
+CONTROLS_BG = "#16161A"
+STAGE_BG = "#111113"
+TILE_BG = "#1E1E22"
+TILE_EDGE = "#2C2C31"
+
+HAIRLINE = "#2A2A2F"
+HOVER = "#26262B"
+PRESS = "#2F2F35"
+SELECTION = "#35271C"
+
+ACCENT = "#FF8800"
+ACCENT_HOVER = "#FF9A2E"
+ACCENT_PRESS = "#E57A00"
+ON_ACCENT = "#161618"
+
+TEXT = "#E8E8EB"
+TEXT_2 = "#BDBDC4"
+TEXT_3 = "#8A8A93"
+TRACK = "#3A3A40"
+TRACK_HOVER = "#4C4C54"
+CLOSE_HOVER = "#C42B1C"
+FSC_MATTE = "#0A0A0B"  # what the fullscreen controller floats over: dark video
+WHITE = "#FFFFFF"
+
+CONE_ORANGE = "#FF8800"
+CONE_SHADE = "#E06F00"
+CONE_STRIPE = "#F4F4F6"

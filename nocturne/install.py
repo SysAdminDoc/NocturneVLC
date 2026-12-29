@@ -1,0 +1,84 @@
+"""Install a built skin into VLC for the current Windows user and switch VLC to it."""
+from __future__ import annotations
+
+import ctypes
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from . import SCALES
+
+
+def vlc_dir() -> Path:
+    return Path(os.environ["APPDATA"]) / "vlc"
+
+
+def system_scale() -> float:
+    """The primary display's scale (96 dpi = 100%), snapped to the nearest build.
+
+    VLC's skin windows are per-monitor DPI aware, so this asks as a per-monitor aware thread too; an
+    unaware caller is always told 96."""
+    dpi = 96
+    try:
+        user32, shcore = ctypes.windll.user32, ctypes.windll.shcore
+        user32.SetThreadDpiAwarenessContext.restype = ctypes.c_void_p
+        user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # per-monitor aware v2
+        user32.MonitorFromPoint.restype = ctypes.c_void_p
+        monitor = user32.MonitorFromPoint(ctypes.c_longlong(0), 1)  # MONITOR_DEFAULTTOPRIMARY
+        x, y = ctypes.c_uint(), ctypes.c_uint()
+        if shcore.GetDpiForMonitor(ctypes.c_void_p(monitor), 0, ctypes.byref(x), ctypes.byref(y)) == 0:
+            dpi = x.value
+    except (AttributeError, OSError):
+        pass
+    want = dpi / 96
+    return min(SCALES, key=lambda s: abs(s - want))
+
+
+def set_skin(vlcrc: Path, skin: Path) -> None:
+    """Point VLC at the skins interface and this skin; keeps a one-time backup next to vlcrc."""
+    data = vlcrc.read_bytes()
+    backup = vlcrc.with_name("vlcrc.before-nocturne")
+    if not backup.exists():
+        backup.write_bytes(data)
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    lines = data.split(nl)
+    want = {b"intf": b"intf=skins2,any", b"skins2-last": b"skins2-last=" + str(skin).encode("utf-8")}
+    seen = set()
+    for i, line in enumerate(lines):
+        m = re.match(rb"^#?(intf|skins2-last)=", line)
+        if m and m.group(1) not in seen:
+            lines[i] = want[m.group(1)]
+            seen.add(m.group(1))
+    for key in want:
+        if key not in seen:
+            lines.append(want[key])
+    vlcrc.write_bytes(nl.join(lines))
+
+
+def vlc_running() -> bool:
+    """VLC rewrites vlcrc when it exits, which would undo the switch made while it was open."""
+    try:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq vlc.exe", "/NH", "/FO", "CSV"],
+                             capture_output=True, text=True, timeout=15,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return '"vlc.exe"' in out.lower()
+
+
+def install(vlt: Path, activate: bool = True) -> Path:
+    if activate and vlc_running():
+        raise RuntimeError("VLC is open. Close it first, because VLC saves its settings when it exits and "
+                           "would switch the skin back.")
+    skins = vlc_dir() / "skins"
+    skins.mkdir(parents=True, exist_ok=True)
+    target = skins / "Nocturne.vlt"
+    shutil.copyfile(vlt, target)
+    rc = vlc_dir() / "vlcrc"
+    if activate:
+        if not rc.exists():
+            raise FileNotFoundError(f"{rc} not found: start VLC once so it writes its settings, then run this again")
+        set_skin(rc, target)
+    return target

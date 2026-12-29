@@ -1,0 +1,185 @@
+"""Launch a command on a private desktop, capture its top-level windows with PrintWindow, then kill it.
+
+usage: capture.py <out dir> <seconds to wait> <exe> [args...]
+
+The private desktop keeps the app off the user's screen. Optional environment variables:
+  DESK_RESIZE="x,y,w,h"   restore and move the biggest window before the first capture
+  DESK_STEPS="..."        semicolon-separated steps run after the first capture, against the biggest
+                          window (coordinates are window pixels):
+                            click:x,y   move:x,y   wait:seconds   snap:name
+"""
+import ctypes, os, sys, time, uuid
+from ctypes import wintypes
+from pathlib import Path
+from PIL import Image
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+user32 = ctypes.WinDLL('user32', use_last_error=True)
+kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+gdi32 = ctypes.WinDLL('gdi32', use_last_error=True)
+
+user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+
+out_dir = Path(sys.argv[1]); out_dir.mkdir(parents=True, exist_ok=True)
+wait_s = float(sys.argv[2])
+exe = sys.argv[3]
+args = sys.argv[4:]
+
+GENERIC_ALL = 0x10000000
+user32.CreateDesktopW.restype = wintypes.HANDLE
+user32.CreateDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p]
+name = 'vlcskin_' + uuid.uuid4().hex[:8]
+hdesk = user32.CreateDesktopW(name, None, None, 0, GENERIC_ALL, None)
+if not hdesk:
+    sys.exit(f'CreateDesktop failed {ctypes.get_last_error()}')
+user32.SetThreadDesktop.argtypes = [wintypes.HANDLE]
+if not user32.SetThreadDesktop(hdesk):
+    sys.exit(f'SetThreadDesktop failed {ctypes.get_last_error()}')
+
+
+class STARTUPINFOW(ctypes.Structure):
+    _fields_ = [('cb', wintypes.DWORD), ('lpReserved', wintypes.LPWSTR), ('lpDesktop', wintypes.LPWSTR),
+                ('lpTitle', wintypes.LPWSTR), ('dwX', wintypes.DWORD), ('dwY', wintypes.DWORD),
+                ('dwXSize', wintypes.DWORD), ('dwYSize', wintypes.DWORD), ('dwXCountChars', wintypes.DWORD),
+                ('dwYCountChars', wintypes.DWORD), ('dwFillAttribute', wintypes.DWORD), ('dwFlags', wintypes.DWORD),
+                ('wShowWindow', wintypes.WORD), ('cbReserved2', wintypes.WORD), ('lpReserved2', ctypes.c_void_p),
+                ('hStdInput', wintypes.HANDLE), ('hStdOutput', wintypes.HANDLE), ('hStdError', wintypes.HANDLE)]
+
+
+class PROCESS_INFORMATION(ctypes.Structure):
+    _fields_ = [('hProcess', wintypes.HANDLE), ('hThread', wintypes.HANDLE),
+                ('dwProcessId', wintypes.DWORD), ('dwThreadId', wintypes.DWORD)]
+
+
+def quote(a):
+    return '"' + a.replace('"', '\\"') + '"' if (' ' in a or '"' in a or not a) else a
+
+
+cmd = ' '.join(quote(a) for a in [exe] + args)
+si = STARTUPINFOW(); si.cb = ctypes.sizeof(si); si.lpDesktop = 'WinSta0\\' + name
+pi = PROCESS_INFORMATION()
+BELOW_NORMAL = 0x00004000
+kernel32.CreateProcessW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_void_p, ctypes.c_void_p, wintypes.BOOL,
+                                    wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(STARTUPINFOW),
+                                    ctypes.POINTER(PROCESS_INFORMATION)]
+buf = ctypes.create_unicode_buffer(cmd)
+if not kernel32.CreateProcessW(None, buf, None, None, False, BELOW_NORMAL, None, None, ctypes.byref(si), ctypes.byref(pi)):
+    sys.exit(f'CreateProcess failed {ctypes.get_last_error()}')
+print('pid', pi.dwProcessId, 'desktop', name)
+time.sleep(wait_s)
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+user32.EnumDesktopWindows.argtypes = [wintypes.HANDLE, WNDENUMPROC, wintypes.LPARAM]
+user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+user32.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+user32.GetWindowDC.argtypes = [wintypes.HWND]
+user32.GetWindowDC.restype = wintypes.HDC
+user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
+gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]; gdi32.CreateCompatibleDC.restype = wintypes.HDC
+gdi32.CreateCompatibleBitmap.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int]; gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+gdi32.SelectObject.argtypes = [wintypes.HDC, wintypes.HGDIOBJ]; gdi32.SelectObject.restype = wintypes.HGDIOBJ
+gdi32.GetBitmapBits.argtypes = [wintypes.HBITMAP, ctypes.c_long, ctypes.c_void_p]
+gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+gdi32.DeleteDC.argtypes = [wintypes.HDC]
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                wintypes.UINT]
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.GetDpiForWindow.argtypes = [wintypes.HWND]
+user32.GetWindowDpiAwarenessContext.argtypes = [wintypes.HWND]
+user32.GetWindowDpiAwarenessContext.restype = ctypes.c_void_p
+user32.GetAwarenessFromDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+
+
+def windows():
+    found = []
+
+    def cb(hwnd, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value == pi.dwProcessId and user32.IsWindowVisible(hwnd):
+            found.append(hwnd)
+        return True
+
+    user32.EnumDesktopWindows(hdesk, WNDENUMPROC(cb), 0)
+    return found
+
+
+def rect(hwnd):
+    r = wintypes.RECT(); user32.GetWindowRect(hwnd, ctypes.byref(r))
+    return r.left, r.top, r.right - r.left, r.bottom - r.top
+
+
+def biggest():
+    return max(windows(), key=lambda h: rect(h)[2] * rect(h)[3])
+
+
+def snap(tag):
+    shots = []
+    for i, hwnd in enumerate(windows()):
+        x, y, w, h = rect(hwnd)
+        cls = ctypes.create_unicode_buffer(256); user32.GetClassNameW(hwnd, cls, 256)
+        title = ctypes.create_unicode_buffer(256); user32.GetWindowTextW(hwnd, title, 256)
+        if w <= 0 or h <= 0 or w > 8000 or h > 8000:
+            continue
+        wdc = user32.GetWindowDC(hwnd); mdc = gdi32.CreateCompatibleDC(wdc)
+        bmp = gdi32.CreateCompatibleBitmap(wdc, w, h); old = gdi32.SelectObject(mdc, bmp)
+        ok = user32.PrintWindow(hwnd, mdc, 2)
+        data = ctypes.create_string_buffer(w * h * 4); gdi32.GetBitmapBits(bmp, w * h * 4, data)
+        img = Image.frombuffer('RGBA', (w, h), data, 'raw', 'BGRA', 0, 1).convert('RGB')
+        p = out_dir / f'{tag}win{i}.png'; img.save(p)
+        shots.append((x, y, img))
+        awareness = user32.GetAwarenessFromDpiAwarenessContext(user32.GetWindowDpiAwarenessContext(hwnd))
+        print(f'window {i}: class={cls.value!r} title={title.value!r} rect=({x},{y},{w}x{h}) PrintWindow {ok} -> {p}'
+              f' | dpi {user32.GetDpiForWindow(hwnd)} | awareness '
+              f'{ {0: "unaware", 1: "system", 2: "per-monitor"}.get(awareness, awareness)}')
+        gdi32.SelectObject(mdc, old); gdi32.DeleteObject(bmp); gdi32.DeleteDC(mdc); user32.ReleaseDC(hwnd, wdc)
+    if shots:
+        x0 = min(s[0] for s in shots); y0 = min(s[1] for s in shots)
+        x1 = max(s[0] + s[2].width for s in shots); y1 = max(s[1] + s[2].height for s in shots)
+        canvas = Image.new('RGB', (x1 - x0 + 40, y1 - y0 + 40), (90, 90, 90))
+        for (x, y, img) in sorted(shots, key=lambda s: s[2].width * s[2].height, reverse=True):
+            canvas.paste(img, (x - x0 + 20, y - y0 + 20))
+        canvas.save(out_dir / f'{tag}composite.png'); print('composite', canvas.size)
+
+
+resize = os.environ.get('DESK_RESIZE')
+if resize and windows():
+    rx, ry, rw, rh = (int(v) for v in resize.split(','))
+    big = biggest()
+    user32.ShowWindow(big, 9)  # SW_RESTORE
+    user32.SetWindowPos(big, None, rx, ry, rw, rh, 0x0004 | 0x0010)  # NOZORDER | NOACTIVATE
+    time.sleep(2.0)
+snap('')
+
+WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
+for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').split(';'))):
+    kind, _, arg = step.partition(':')
+    if kind == 'wait':
+        time.sleep(float(arg))
+    elif kind == 'snap':
+        snap(arg + '_')
+    elif kind in ('click', 'move'):
+        px, py = (int(v) for v in arg.split(','))
+        lp = (py << 16) | (px & 0xFFFF)
+        hwnd = biggest()
+        user32.PostMessageW(hwnd, WM_MOUSEMOVE, 0, lp)
+        time.sleep(0.15)
+        if kind == 'click':
+            user32.PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp)
+            time.sleep(0.08)
+            user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, lp)
+        time.sleep(0.6)
+    print('step', step)
+
+kernel32.TerminateProcess(pi.hProcess, 0)
+kernel32.WaitForSingleObject(pi.hProcess, 10000)
+kernel32.CloseHandle(pi.hProcess); kernel32.CloseHandle(pi.hThread)
+user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+time.sleep(0.5)
+print('closed desktop', bool(user32.CloseDesktop(hdesk)))

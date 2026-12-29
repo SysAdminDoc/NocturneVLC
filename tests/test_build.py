@@ -1,0 +1,41 @@
+import re
+import tarfile
+import xml.etree.ElementTree as ET
+
+import pytest
+
+from nocturne.package import write_vlt
+from nocturne.theme import build
+
+BITMAP_ATTRS = {"image", "up", "down", "over", "up1", "up2", "down1", "down2", "over1", "over2",
+                "bgimage", "itemimage", "openimage", "closedimage"}
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25, 2.0])
+def test_every_reference_resolves(scale):
+    files = build(scale)
+    root = ET.fromstring(files["theme.xml"])
+    bitmaps = {e.get("id") for e in root.iter() if e.tag in ("Bitmap", "SubBitmap")}
+    fonts = {e.get("id") for e in root.iter("Font")}
+    for e in root.iter():
+        for attr in BITMAP_ATTRS & e.attrib.keys():
+            if e.get(attr) != "none":
+                assert e.get(attr) in bitmaps, (e.tag, e.get("id"), attr)
+        if "font" in e.attrib:
+            assert e.get("font") in fonts, (e.tag, e.get("id"))
+        if e.tag in ("Bitmap", "Font"):
+            assert e.get("file") in files, e.get("file")
+    for s in root.iter("Slider"):
+        # skins2 stretches knob and background by declared size / curve box, so they must match
+        pts = [tuple(map(int, p)) for p in re.findall(r"\((-?\d+),(-?\d+)\)", s.get("points"))]
+        if s.get("width"):
+            assert int(s.get("width")) == max(x for x, _ in pts) + 1, s.get("id")
+            assert int(s.get("height")) == max(y for _, y in pts) + 1, s.get("id")
+
+
+def test_vlt_has_theme_first(tmp_path):
+    out = write_vlt(build(1.0), tmp_path / "Nocturne-100.vlt")
+    with tarfile.open(out, "r:gz") as tf:
+        names = tf.getnames()
+    assert names[0] == "theme.xml"
+    assert all(not n.startswith("/") and ".." not in n for n in names)

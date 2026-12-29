@@ -1,0 +1,17 @@
+# Roadmap
+
+## Open
+
+- Mark 100% on the volume wedge. VLC skins scale volume to 200%, so 100% sits in the middle and reads like half volume. A small tick at the midpoint of the wedge frames would fix that.
+- Minimal layout to match VLC's View > Minimal Interface: controls and seek bar only, no playlist.
+- Light variant built from the same code with a second palette.
+- Prebuilt `.vlt` files on a GitHub release so people can install without Python. Waits on the first release.
+
+## Limits of VLC skins
+
+These come from VLC itself. A skin can't change them, so they're listed here instead of in the README.
+
+- Drop-down menus and dialogs (Open File, Preferences, Media Information) are VLC's own Windows windows and keep VLC's light style. VLC 4 has a dark interface of its own once it ships.
+- The playlist shows titles in one column. The column view belongs to VLC's standard interface.
+- Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
+- Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.

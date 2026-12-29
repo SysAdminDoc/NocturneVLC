@@ -1,0 +1,16 @@
+Nocturne bundles third-party work under its own licenses.
+
+Inter typeface
+  Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter)
+  SIL Open Font License 1.1, see nocturne/fonts/OFL.txt
+  The built skins also carry two modified copies, renamed "Nocturne Row" and "Nocturne Time" as the
+  license requires: one with adjusted vertical metrics for playlist rows, one with tabular digits.
+
+Lucide icons (https://lucide.dev)
+  Copyright (c) 2026 Lucide Icons and Contributors
+  ISC License, see nocturne/icons/LICENSE
+
+VLC media player
+  Nocturne is a skin for VLC and isn't affiliated with or endorsed by VideoLAN. VLC and the VLC cone
+  are trademarks of VideoLAN. No VLC code is included; the skin follows the skins2 format described in
+  VLC's documentation and source.
