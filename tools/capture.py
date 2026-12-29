@@ -3,10 +3,15 @@
 usage: capture.py <out dir> <seconds to wait> <exe> [args...]
 
 The private desktop keeps the app off the user's screen. Optional environment variables:
+  DESK_ALL=1              capture every window on the private desktop, not just the launched process's
+                          (an installer whose wizard runs in a child process), and end those processes too
   DESK_RESIZE="x,y,w,h"   restore and move the biggest window before the first capture
   DESK_STEPS="..."        semicolon-separated steps run after the first capture, against the biggest
                           window (coordinates are window pixels):
                             click:x,y   move:x,y   wait:seconds   snap:name
+                            button:Caption   (clicks the child button with that text, & ignored)
+                            wheel:x,y,up|down   (a wheel notch to the deepest window under the point,
+                                                 the way Windows routes it to the window under the pointer)
 """
 import ctypes, os, sys, time, uuid
 from ctypes import wintypes
@@ -70,6 +75,7 @@ time.sleep(wait_s)
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumDesktopWindows.argtypes = [wintypes.HANDLE, WNDENUMPROC, wintypes.LPARAM]
+user32.EnumChildWindows.argtypes = [wintypes.HWND, WNDENUMPROC, wintypes.LPARAM]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
 user32.IsWindowVisible.argtypes = [wintypes.HWND]
 user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -90,10 +96,17 @@ user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                 wintypes.UINT]
 user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+user32.RealChildWindowFromPoint.argtypes = [wintypes.HWND, wintypes.POINT]
+user32.RealChildWindowFromPoint.restype = wintypes.HWND
+user32.ClientToScreen.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.POINT)]
 user32.GetDpiForWindow.argtypes = [wintypes.HWND]
 user32.GetWindowDpiAwarenessContext.argtypes = [wintypes.HWND]
 user32.GetWindowDpiAwarenessContext.restype = ctypes.c_void_p
 user32.GetAwarenessFromDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+
+
+ALL = os.environ.get('DESK_ALL') == '1'
+seen_pids = set()
 
 
 def windows():
@@ -102,8 +115,9 @@ def windows():
     def cb(hwnd, _):
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value == pi.dwProcessId and user32.IsWindowVisible(hwnd):
+        if (ALL or pid.value == pi.dwProcessId) and user32.IsWindowVisible(hwnd):
             found.append(hwnd)
+            seen_pids.add(pid.value)
         return True
 
     user32.EnumDesktopWindows(hdesk, WNDENUMPROC(cb), 0)
@@ -164,6 +178,39 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         time.sleep(float(arg))
     elif kind == 'snap':
         snap(arg + '_')
+    elif kind == 'wheel':
+        sx, sy, direction = arg.split(',')
+        top = biggest()
+        left, top_y, _, _ = rect(top)
+        target = top
+        while True:  # descend to the deepest child under the point, in client coordinates of each parent
+            org = wintypes.POINT(0, 0); user32.ClientToScreen(target, ctypes.byref(org))
+            pt = wintypes.POINT(left + int(sx) - org.x, top_y + int(sy) - org.y)
+            child = user32.RealChildWindowFromPoint(target, pt)
+            if not child or child == target:
+                break
+            target = child
+        cls = ctypes.create_unicode_buffer(256); user32.GetClassNameW(target, cls, 256)
+        delta = 120 if direction == 'up' else -120
+        wparam = (delta & 0xFFFF) << 16
+        lparam = (((top_y + int(sy)) & 0xFFFF) << 16) | ((left + int(sx)) & 0xFFFF)
+        user32.PostMessageW(target, 0x020A, wparam, lparam)  # WM_MOUSEWHEEL, screen coordinates
+        print(f'wheel {direction} at {sx},{sy} -> {cls.value!r}')
+        time.sleep(0.4)
+    elif kind == 'button':
+        hits = []
+
+        def child(hwnd, _):
+            text = ctypes.create_unicode_buffer(256); user32.GetWindowTextW(hwnd, text, 256)
+            if text.value.replace('&', '') == arg and user32.IsWindowVisible(hwnd):
+                hits.append(hwnd)
+            return True
+
+        user32.EnumChildWindows(biggest(), WNDENUMPROC(child), 0)
+        if not hits:
+            sys.exit(f'no visible button {arg!r}')
+        user32.PostMessageW(hits[0], 0x00F5, 0, 0)  # BM_CLICK
+        time.sleep(1.0)
     elif kind in ('click', 'move'):
         px, py = (int(v) for v in arg.split(','))
         lp = (py << 16) | (px & 0xFFFF)
@@ -180,6 +227,11 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
 kernel32.TerminateProcess(pi.hProcess, 0)
 kernel32.WaitForSingleObject(pi.hProcess, 10000)
 kernel32.CloseHandle(pi.hProcess); kernel32.CloseHandle(pi.hThread)
+kernel32.OpenProcess.restype = wintypes.HANDLE
+for pid in seen_pids - {pi.dwProcessId}:
+    h = kernel32.OpenProcess(0x0001 | 0x00100000, False, pid)  # PROCESS_TERMINATE | SYNCHRONIZE
+    if h:
+        kernel32.TerminateProcess(h, 0); kernel32.WaitForSingleObject(h, 10000); kernel32.CloseHandle(h)
 user32.CloseDesktop.argtypes = [wintypes.HANDLE]
 time.sleep(0.5)
 print('closed desktop', bool(user32.CloseDesktop(hdesk)))
