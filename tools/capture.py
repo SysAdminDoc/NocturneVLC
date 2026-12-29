@@ -14,6 +14,8 @@ The private desktop keeps the app off the user's screen. Optional environment va
                                                        pixels from the down point, so they still land
                                                        right while the window moves under the pointer)
                             button:Caption   (clicks the child button with that text, & ignored)
+                            key:name   (esc, enter, tab or an arrow, posted to the biggest window; an open
+                                        menu takes it from there)
                             wheel:x,y,up|down   (a wheel notch to the deepest window under the point,
                                                  the way Windows routes it to the window under the pointer)
                           A negative x or y in click, move and down counts from the right or bottom edge.
@@ -177,6 +179,7 @@ if resize and windows():
 snap('')
 
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
+KEYS = {'esc': 0x1B, 'enter': 0x0D, 'tab': 0x09, 'up': 0x26, 'down': 0x28, 'left': 0x25, 'right': 0x27}
 
 
 def window_point(hwnd, arg):
@@ -255,6 +258,15 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
             sys.exit(f'no visible button {arg!r}')
         user32.PostMessageW(hits[0], 0x00F5, 0, 0)  # BM_CLICK
         time.sleep(1.0)
+    elif kind == 'key':
+        vk = KEYS.get(arg.lower())
+        if vk is None:
+            sys.exit(f'unknown key {arg!r} (known: {", ".join(KEYS)})')
+        hwnd = biggest()
+        user32.PostMessageW(hwnd, 0x0100, vk, 1)  # WM_KEYDOWN
+        time.sleep(0.05)
+        user32.PostMessageW(hwnd, 0x0101, vk, 0xC0000001)  # WM_KEYUP
+        time.sleep(0.6)
     elif kind in ('click', 'move'):
         hwnd = biggest()
         px, py = window_point(hwnd, arg)
