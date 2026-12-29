@@ -12,7 +12,8 @@
 These come from VLC itself. A skin can't change them, so they're listed here instead of in the README.
 
 - Drop-down menus and dialogs (Open File, Preferences, Media Information) are VLC's own Windows windows and keep VLC's light style. VLC 4 has a dark interface of its own once it ships.
+- The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
-- The playlist ends with a "Media Library" row. The skins playlist lists every top-level entry VLC keeps, and the Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same row.
+- The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
