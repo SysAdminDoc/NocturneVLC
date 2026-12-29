@@ -1,9 +1,11 @@
-"""Build what a release ships into dist/: the five skins, the Windows installer and SHA256SUMS.txt.
+"""Build what a release ships into dist/: the five skins, the Windows installer (with the Nocturne
+engine), the engine's source archive and SHA256SUMS.txt.
 
     .venv\\Scripts\\python tools\\release.py
 
-Needs Inno Setup 6.6 or newer (dark wizard style). ISCC.exe is looked up in the ISCC environment
-variable, then on PATH, then in Inno Setup's default install folders.
+Needs Inno Setup 6.6 or newer (dark wizard style) and what tools/build_engine.py needs (git and MSYS2's
+mingw64 toolchain). ISCC.exe is looked up in the ISCC environment variable, then on PATH, then in Inno
+Setup's default install folders.
 """
 from __future__ import annotations
 
@@ -16,6 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import build_engine  # noqa: E402
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 
@@ -101,9 +106,9 @@ def installer_art() -> None:
         mark.resize((s, s), Image.LANCZOS).save(ART / f"small-{s}.png", optimize=True)
 
 
-def compile_installer() -> Path:
+def compile_installer(engine: Path) -> Path:
     cmd = [str(find_iscc()), f"/DAppVersion={__version__}", f"/DDist={DIST}", f"/DArt={ART}",
-           str(ROOT / "installer" / "Nocturne.iss")]
+           f"/DEngine={engine}", str(ROOT / "installer" / "Nocturne.iss")]
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if proc.returncode != 0:
@@ -116,13 +121,17 @@ def compile_installer() -> Path:
 
 
 def main() -> int:
+    engine = build_engine.build()
     if DIST.exists():
         shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
     vlts = _build(SCALES, DIST)
     installer_art()
-    setup = compile_installer()
+    setup = compile_installer(engine)
     print(f"built {setup.name}: {setup.stat().st_size // 1024} KB")
-    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in [setup, *vlts]]
+    # the engine is GPL, so its complete source ships beside the installer that carries it
+    source = DIST / f"NocturneVLC-{__version__}-engine-source.tar.xz"
+    shutil.copyfile(engine / "engine-source.tar.xz", source)
+    lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}" for p in [setup, source, *vlts]]
     (DIST / "SHA256SUMS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     print("wrote SHA256SUMS.txt")
     return 0

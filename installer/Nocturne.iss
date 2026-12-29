@@ -1,6 +1,7 @@
-; Nocturne for VLC: a per-user installer that copies the skin into VLC and switches VLC to it.
-; Build it with tools/release.py, which builds the skins and the wizard art first and passes
-; AppVersion, Dist and Art here.
+; Nocturne for VLC: a per-user installer that copies the skin into VLC and switches VLC to it, and
+; adds the Nocturne engine (VLC's skin engine with Windows fixes, see engine/README.md) through the
+; VLC_PLUGIN_PATH user environment variable. Build it with tools/release.py, which builds the skins,
+; the engine and the wizard art first and passes AppVersion, Dist, Art and Engine here.
 ;
 ; Command line (besides Inno's own /SILENT, /VERYSILENT, /LOG=...):
 ;   /SIZE=125        skin size in percent (100, 125, 150, 175 or 200); default: this display's scale
@@ -14,6 +15,9 @@
 #endif
 #ifndef Art
   #define Art Dist + "\installer-art"
+#endif
+#ifndef Engine
+  #define Engine "..\build\engine\out"
 #endif
 
 [Setup]
@@ -50,6 +54,7 @@ Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=no
 ShowLanguageDialog=no
+ChangesEnvironment=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -69,6 +74,8 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
 Source: "..\nocturne\icons\LICENSE"; DestDir: "{app}"; DestName: "Lucide-LICENSE.txt"; Flags: ignoreversion
+Source: "{#Engine}\libnocturne_plugin.dll"; DestDir: "{app}\plugins"; Flags: ignoreversion; Check: EngineWanted
+Source: "{#Engine}\licenses\*"; DestDir: "{app}"; Flags: ignoreversion; Check: EngineWanted
 
 [Registry]
 ; what to put back on uninstall; the values are written by ApplySkin below
@@ -81,15 +88,22 @@ Filename: "{code:VlcExe}"; Description: "Start VLC"; Flags: postinstall nowait s
 const
   RegKey = 'Software\NocturneVLC';
   IntfLine = 'intf=skins2,any';
+  EnvKey = 'Environment';
+  EnvName = 'VLC_PLUGIN_PATH';
+  EngineDll = 'libnocturne_plugin.dll';
 
 var
   VlcDir: String;
   VlcExePath: String;
   Size: Integer;
   SizePage: TInputOptionWizardPage;
+  EngineOn: Boolean;
 
 function GetDpiForSystem: Cardinal;
   external 'GetDpiForSystem@user32.dll stdcall delayload';
+
+function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 { ---- where things are ---- }
 
@@ -139,6 +153,127 @@ begin
   end;
   S := ExpandConstant('{commonpf32}\VideoLAN\VLC\vlc.exe');
   if FileExists(S) then Result := S;
+end;
+
+{ ---- the engine: a 64-bit VLC 3 plugin that VLC finds through VLC_PLUGIN_PATH ---- }
+
+function EngineWanted: Boolean;
+begin
+  Result := EngineOn;
+end;
+
+function PluginDir: String;
+begin
+  Result := ExpandConstant('{app}\plugins');
+end;
+
+{ The machine type in an exe's PE header: $8664 for x64, $14C for 32-bit x86, 0 if unreadable }
+function ExeMachine(const FileName: String): Integer;
+var
+  Raw: AnsiString;
+  PeOffset: Integer;
+begin
+  Result := 0;
+  if not LoadStringFromFile(FileName, Raw) or (Length(Raw) < $40) then
+    Exit;
+  PeOffset := Ord(Raw[$3D]) or (Ord(Raw[$3E]) shl 8) or (Ord(Raw[$3F]) shl 16) or (Ord(Raw[$40]) shl 24);
+  if (PeOffset <= 0) or (PeOffset + 6 > Length(Raw)) or (Copy(Raw, PeOffset + 1, 2) <> 'PE') then
+    Exit;
+  Result := Ord(Raw[PeOffset + 5]) or (Ord(Raw[PeOffset + 6]) shl 8);
+end;
+
+{ A 32-bit VLC or another major version can't load the engine (VLC would fall back to its own skin engine),
+  so it's left out for one. With no VLC found it goes in for whichever VLC turns up. }
+function DetectEngine: Boolean;
+var
+  Version: String;
+  Machine: Integer;
+begin
+  Result := True;
+  if VlcExePath = '' then
+    Exit;
+  Machine := ExeMachine(VlcExePath);
+  if (Machine <> 0) and (Machine <> $8664) then
+  begin
+    Log('VLC is not a 64-bit build, so the Nocturne engine is left out');
+    Result := False;
+  end
+  else if GetVersionNumbersString(VlcExePath, Version) and (Copy(Version, 1, 2) <> '3.') then
+  begin
+    Log('VLC ' + Version + ' is not VLC 3, so the Nocturne engine is left out');
+    Result := False;
+  end;
+end;
+
+function SamePath(const A, B: String): Boolean;
+begin
+  Result := CompareText(RemoveBackslashUnlessRoot(Trim(A)), RemoveBackslashUnlessRoot(Trim(B))) = 0;
+end;
+
+{ A ;-separated path list without Dir; the other entries keep their order }
+function WithoutDir(const List, Dir: String): String;
+var
+  Rest, Item: String;
+  P: Integer;
+begin
+  Result := '';
+  Rest := List;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P > 0 then
+    begin
+      Item := Copy(Rest, 1, P - 1);
+      Rest := Copy(Rest, P + 1, Length(Rest));
+    end
+    else
+    begin
+      Item := Rest;
+      Rest := '';
+    end;
+    if (Trim(Item) <> '') and not SamePath(Item, Dir) then
+    begin
+      if Result <> '' then
+        Result := Result + ';';
+      Result := Result + Item;
+    end;
+  end;
+end;
+
+procedure AddPluginPath;
+var
+  Value, NewValue: String;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, EnvName, Value) then
+    Value := '';
+  NewValue := WithoutDir(Value, PluginDir);
+  if NewValue <> '' then
+    NewValue := NewValue + ';';
+  NewValue := NewValue + PluginDir;
+  if NewValue = Value then
+    Log(EnvName + ' already lists ' + PluginDir)
+  else if RegWriteStringValue(HKCU, EnvKey, EnvName, NewValue) then
+    Log(EnvName + ' set to ' + NewValue)
+  else
+    Log('Could not set ' + EnvName);
+  { a VLC started from the last page gets Setup's own environment }
+  SetEnvironmentVariable(EnvName, NewValue);
+end;
+
+procedure RemovePluginPath;
+var
+  Value, NewValue: String;
+begin
+  if not RegQueryStringValue(HKCU, EnvKey, EnvName, Value) then
+    Exit;
+  NewValue := WithoutDir(Value, PluginDir);
+  if NewValue = Value then
+    Exit;
+  if NewValue = '' then
+    RegDeleteValue(HKCU, EnvKey, EnvName)
+  else
+    RegWriteStringValue(HKCU, EnvKey, EnvName, NewValue);
+  Log('Took ' + PluginDir + ' out of ' + EnvName);
 end;
 
 function IntDistance(A, B: Integer): Integer;
@@ -395,6 +530,7 @@ begin
     VlcDir := ExpandConstant('{userappdata}\vlc');
   VlcDir := RemoveBackslashUnlessRoot(VlcDir);
   VlcExePath := FindVlcExe;
+  EngineOn := DetectEngine;
   Size := SizeFromCommandLine;
   if Size = 0 then
     Size := DetectSize;
@@ -445,7 +581,17 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     ApplySkin;
+    if EngineOn then
+      AddPluginPath
+    else
+    begin
+      { an earlier install may have put the engine in for a VLC that has since changed }
+      RemovePluginPath;
+      DeleteFile(PluginDir + '\' + EngineDll);
+    end;
+  end;
 end;
 
 { ---- Uninstall events ---- }
@@ -459,5 +605,8 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
     RestoreSkin;
+    RemovePluginPath;
+  end;
 end;

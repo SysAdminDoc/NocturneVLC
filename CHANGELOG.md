@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Maximize stops at the taskbar. VLC's skin engine used to cover the whole monitor, so Windows treated VLC as a fullscreen app and the taskbar disappeared.
+- Dragging a maximized window by its title bar restores it and keeps it under the pointer.
+- VLC reopens maximized when you closed it maximized, and restoring brings back the size you had before. It used to reopen unmaximized but still the size of the whole screen.
+- A window saved on a monitor that's been unplugged since opens on the main screen.
+- The installer adds the Nocturne engine, VLC 3.0.24's skin engine with those fixes, as a per-user plugin loaded through the `VLC_PLUGIN_PATH` environment variable. VLC's own files aren't changed. Uninstalling removes it, and it's left out for a 32-bit VLC or a VLC that isn't version 3.
+- With the engine, VLC's Preferences keep working as before: the skin file, system tray, taskbar, transparency, playlist and video settings still apply, and saving Preferences keeps the engine.
+- `tools/build_engine.py` builds the engine from VLC, FreeType and FriBidi source tarballs pinned by SHA-256, and `tools/release.py` puts it in the installer and attaches its complete source to the release.
+- `tools/capture.py` can drag windows, print a window's position and size, and take coordinates measured from the right or bottom edge.
+
 ## v0.0.1 - 2026-12-28
 
 - Dark skin for VLC 3 that keeps VLC's standard window: title bar, full menu bar, docked playlist with sidebar and art box, seek bar with elapsed and total time, the control row and the volume wedge.

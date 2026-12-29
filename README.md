@@ -42,11 +42,13 @@ The installer isn't code signed yet, so Windows SmartScreen may say it protected
 
 Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
 
-To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC.
+Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin engine with its Windows window bugs fixed. With it, maximize stops at the taskbar instead of covering it, and dragging a maximized window restores it. VLC also reopens maximized at the size you had before. VLC's own files stay as they are. The engine loads from Nocturne's folder through the `VLC_PLUGIN_PATH` user environment variable, and if it ever can't load, VLC uses its own skin engine with the same skin.
+
+To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
 ## Going back
 
-Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and puts back the skin setting VLC had before, or VLC's own look if you weren't using a skin. If you'd rather keep Nocturne installed, open Tools > Preferences in VLC, choose "Native style", save and restart.
+Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the engine and puts back the skin setting VLC had before, or VLC's own look if you weren't using a skin. If you'd rather keep Nocturne installed, open Tools > Preferences in VLC, choose "Native style", save and restart.
 
 ## Building from source
 
@@ -60,12 +62,13 @@ python -m venv .venv
 .venv\Scripts\python -m nocturne install            # build for this display and switch VLC to it
 .venv\Scripts\python -m nocturne build              # every scale, into dist\
 .venv\Scripts\python -m nocturne build --scale 1.5  # just one
-.venv\Scripts\python tools\release.py               # skins, installer and SHA256SUMS.txt
+.venv\Scripts\python tools\build_engine.py          # the engine DLL, into build\engine\out
+.venv\Scripts\python tools\release.py               # skins, engine, installer and SHA256SUMS.txt
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m pytest
 ```
 
-Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. `tools\release.py` needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.6 or newer for the installer.
+Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. `install` sets up the skin only, not the engine. `tools\release.py` needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.6 or newer for the installer, plus git and [MSYS2](https://www.msys2.org) for the engine (the packages are listed in [engine/README.md](engine/README.md)).
 
 All of the artwork is drawn by code in `nocturne/`, with Pillow for shapes and resvg for icons. fontTools makes the two adjusted copies of Inter. `tools/capture.py` runs VLC (or the installer) on a hidden desktop and screenshots it, which is where the pictures above came from. `tools/icons.py` rebuilds the icon set from `design/logo/emblem.png`. The installer script is `installer/Nocturne.iss`, and the concept art the design was matched against lives in `design/concepts`.
 
@@ -73,5 +76,6 @@ All of the artwork is drawn by code in `nocturne/`, with Pillow for shapes and r
 
 - [Inter](https://github.com/rsms/inter) by Rasmus Andersson, under the SIL Open Font License 1.1. The adjusted copies are renamed Nocturne Row and Nocturne Time, as the license asks.
 - [Lucide](https://lucide.dev) icons, under the ISC license.
+- The engine is VLC's skins2 module by the VideoLAN team, under the GNU GPL 2 or later, linked with [FreeType](https://freetype.org) and [GNU FriBidi](https://github.com/fribidi/fribidi).
 
-Nocturne isn't affiliated with VideoLAN. VLC and the VLC cone are trademarks of VideoLAN. The code is MIT licensed, and the fonts and icons keep their own licenses (see [NOTICE](NOTICE)).
+Nocturne isn't affiliated with VideoLAN. VLC and the VLC cone are trademarks of VideoLAN. The code is MIT licensed, except the engine, which is GPL like the VLC code it comes from. The fonts and icons keep their own licenses (see [NOTICE](NOTICE)).

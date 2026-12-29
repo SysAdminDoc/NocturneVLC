@@ -12,5 +12,19 @@ Lucide icons (https://lucide.dev)
 
 VLC media player
   Nocturne is a skin for VLC and isn't affiliated with or endorsed by VideoLAN. VLC and the VLC cone
-  are trademarks of VideoLAN. No VLC code is included; the skin follows the skins2 format described in
-  VLC's documentation and source.
+  are trademarks of VideoLAN. The skin follows the skins2 format described in VLC's documentation and
+  source.
+
+Nocturne engine (engine/, installed as libnocturne_plugin.dll)
+  VLC's skins2 interface module from VLC 3.0.24, Copyright (c) 2003 and later the VideoLAN team, written
+  by Cyril Deguet, Olivier Teulière and the other skins2 authors, with Nocturne's changes in
+  engine/nocturne-engine.patch.
+  GNU General Public License version 2 or later, see engine/COPYING. Each release attaches the complete
+  source of its DLL as NocturneVLC-<version>-engine-source.tar.xz.
+  The DLL is statically linked with:
+    FreeType 2.14.1 (https://freetype.org). Portions of this software are copyright (c) 2025 The
+    FreeType Project (www.freetype.org). All rights reserved. Used under the FreeType License.
+    GNU FriBidi 1.0.18 (https://github.com/fribidi/fribidi), GNU Lesser General Public License 2.1.
+    The mingw-w64 runtime and winpthreads (https://www.mingw-w64.org), under their own notices.
+    GCC's libstdc++ and libgcc, under the GPL 3 with the GCC Runtime Library Exception.
+  The installer copies those license texts into Nocturne's install folder.
