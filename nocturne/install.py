@@ -45,18 +45,19 @@ def set_skin(vlcrc: Path, skin: Path) -> None:
     nl = b"\r\n" if b"\r\n" in data else b"\n"
     lines = data.split(nl)
     want = {b"intf": b"intf=skins2,any", b"skins2-last": b"skins2-last=" + str(skin).encode("utf-8")}
-    seen = set()
+    # VLC keeps the last active assignment of a key; a commented-out default counts only when it's unset
+    found: dict[bytes, tuple[int, bool]] = {}
     for i, line in enumerate(lines):
-        m = re.match(rb"^#?(intf|skins2-last)=", line)
-        if m and m.group(1) not in seen:
-            lines[i] = want[m.group(1)]
-            seen.add(m.group(1))
-    missing = [want[key] for key in want if key not in seen]
-    if missing:
-        # VLC trims the last character of every line as its newline, so the file must end with one
-        if lines[-1] == b"":
-            lines.pop()
-        lines += missing + [b""]
+        m = re.match(rb"^(#?)(intf|skins2-last)=", line)
+        if m and (not m.group(1) or m.group(2) not in found):
+            found[m.group(2)] = (i, not m.group(1))
+    for key, (i, _) in found.items():
+        lines[i] = want[key]
+    missing = [want[key] for key in want if key not in found]
+    if lines[-1] == b"":
+        lines.pop()
+    # VLC trims the last character of every line as its newline, so the file must end with one
+    lines += missing + [b""]
     vlcrc.write_bytes(nl.join(lines))
 
 

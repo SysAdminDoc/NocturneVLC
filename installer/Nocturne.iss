@@ -101,6 +101,9 @@ const
   QtIni = 'vlc-qt-interface.ini';
   QtStyle = 'Fusion';
   NoValue = '<none>';
+  SPI_GETWORKAREA = $30;
+  MinWidth = 760;
+  MinHeight = 624;
 
 var
   VlcDir: String;
@@ -293,9 +296,18 @@ begin
 end;
 
 { The skin is drawn for 100% to 200% in steps of 25; pick the one nearest the display's scale. }
+type
+  TWorkRect = record
+    Left, Top, Right, Bottom: Integer;
+  end;
+
+function SystemParametersInfoRect(Action, Param: Cardinal; var Rect: TWorkRect; WinIni: Cardinal): Boolean;
+  external 'SystemParametersInfoW@user32.dll stdcall';
+
 function DetectSize: Integer;
 var
   Dpi, Want, I: Integer;
+  Work: TWorkRect;
 begin
   Dpi := 96;
   try
@@ -309,6 +321,11 @@ begin
   for I := 1 to 4 do
     if IntDistance(Want, 100 + I * 25) < IntDistance(Want, Result) then
       Result := 100 + I * 25;
+  { MinWidth and MinHeight: the smallest main window at 100% (MIN_W, MIN_H in nocturne/theme.py) }
+  if SystemParametersInfoRect(SPI_GETWORKAREA, 0, Work, 0) then
+    while (Result > 100) and (((MinWidth * Result + 50) div 100 > Work.Right - Work.Left) or
+                              ((MinHeight * Result + 50) div 100 > Work.Bottom - Work.Top)) do
+      Result := Result - 25;
   Log('Display: ' + IntToStr(Dpi) + ' dpi, so the ' + IntToStr(Result) + '% skin');
 end;
 
@@ -372,17 +389,24 @@ begin
     Result := #10;
 end;
 
-{ First line that sets Key, commented out or not. Positions index into NL + Text. }
+{ The line VLC goes by for Key: the last one that sets it, or else the first commented-out default.
+  Positions index into NL + Text. }
 function FindKey(const Padded, NL, Key: String; var First, Last: Integer): Boolean;
 var
-  A, B, P, E: Integer;
+  A, P, E, From: Integer;
 begin
-  A := Pos(NL + Key + '=', Padded);
-  B := Pos(NL + '#' + Key + '=', Padded);
-  if (A > 0) and ((B = 0) or (A < B)) then
-    P := A
-  else
-    P := B;
+  P := 0;
+  From := 0;
+  repeat
+    A := Pos(NL + Key + '=', Copy(Padded, From + 1, Length(Padded)));
+    if A > 0 then
+    begin
+      P := From + A;
+      From := P;
+    end;
+  until A = 0;
+  if P = 0 then
+    P := Pos(NL + '#' + Key + '=', Padded);
   Result := P > 0;
   if not Result then
     Exit;
@@ -417,11 +441,13 @@ begin
     Padded := Copy(Padded, 1, First - 1) + Line + Copy(Padded, Last, Length(Padded))
   else
   begin
-    { VLC drops the last character of every line as its newline, so a new line needs one }
     if Copy(Padded, Length(Padded) - Length(NL) + 1, Length(NL)) <> NL then
       Padded := Padded + NL;
-    Padded := Padded + Line + NL;
+    Padded := Padded + Line;
   end;
+  { VLC drops the last character of every line as its newline, the last line's too }
+  if Copy(Padded, Length(Padded) - Length(NL) + 1, Length(NL)) <> NL then
+    Padded := Padded + NL;
   Result := Copy(Padded, Length(NL) + 1, Length(Padded));
 end;
 
@@ -441,10 +467,25 @@ begin
     (CompareText(ExtractFileName(LineValue(Line)), 'Nocturne.vlt') = 0);
 end;
 
+procedure RestoreSkin; forward;
+procedure RestoreDarkMode; forward;
+
 procedure ApplySkin;
 var
-  RcPath, Backup, Text, Saved, PrevIntf, PrevSkin: String;
+  RcPath, Backup, Text, Saved, PrevIntf, PrevSkin, OldDir: String;
 begin
+  { the saved settings belong to the folder Nocturne was set up in; moving to another folder puts that
+    one back first, so each gets its own settings again on uninstall }
+  if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and (CompareText(OldDir, VlcDir) <> 0) then
+  begin
+    Log('Moving from the VLC settings in ' + OldDir);
+    RestoreSkin;
+    RestoreDarkMode;
+    RegDeleteValue(HKCU, RegKey, 'PrevIntf');
+    RegDeleteValue(HKCU, RegKey, 'PrevSkin');
+    RegDeleteValue(HKCU, RegKey, 'PrevDark');
+    RegDeleteValue(HKCU, RegKey, 'PrevQtStyle');
+  end;
   RcPath := VlcDir + '\vlcrc';
   Backup := VlcDir + '\vlcrc.before-nocturne';
   Text := '';
@@ -647,8 +688,7 @@ end;
 
 function InitializeUninstall: Boolean;
 begin
-  Result := UninstallSilent or
-    WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
+  Result := WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

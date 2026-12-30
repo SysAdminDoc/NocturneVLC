@@ -25,3 +25,12 @@ def test_set_skin_adds_missing_keys_on_whole_lines(tmp_path):
     set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
     data = rc.read_bytes()
     assert data == b"\xef\xbb\xbf###\n[core]\n#volume=256\nintf=skins2,any\nskins2-last=C:\\vlc\\skins\\Nocturne.vlt\n"
+
+
+def test_set_skin_edits_the_assignment_vlc_reads(tmp_path):
+    # VLC keeps the last active line of a key and ignores comments; the last line has no newline
+    rc = tmp_path / "vlcrc"
+    rc.write_bytes(b"#intf=\nintf=qt\n#skins2-last=\nskins2-last=C:\\Skins\\Other.vlt")
+    set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
+    assert rc.read_bytes() == (b"#intf=\nintf=skins2,any\n#skins2-last=\n"
+                               b"skins2-last=C:\\vlc\\skins\\Nocturne.vlt\n")
