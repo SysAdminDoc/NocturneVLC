@@ -41,13 +41,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: with a chaptered MKV or a DVD, previous and next chapter buttons appear in the control row and jump chapters; with a plain file they're hidden.
   Complexity: S
 
-- [ ] P2: Pin and back up the engine toolchain
-  Why: MSYS2 has started dropping MINGW64 packages, and the engine needs an msvcrt toolchain to match VLC's libvlccore, so a future `pacman -Syu` can leave the engine unbuildable.
-  Evidence: msys2.org news (2026-10-24: "we've recently begun dropping MINGW64 builds from leaf packages"); `tools/build_engine.py` (`msys_root`, `check_dll`).
-  Touches: `tools/build_engine.py` (write `pacman -Q` versions of gcc, binutils, the CRT, fribidi, cmake and ninja into the build log and source archive), `engine/README.md` (exact versions and a tested fallback toolchain).
-  Acceptance: the engine source archive lists the toolchain versions it was built with, and engine/README.md names one fallback (for example llvm-mingw's msvcrt build) that has produced a DLL passing `check_dll()`.
-  Complexity: M
-
 ### P3
 
 - [ ] P3: Skin options the engine stores, starting with a remaining-time toggle

@@ -45,6 +45,30 @@ pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja min
 
 Output goes to `build/engine/out`. `tools/release.py` runs this build and puts the DLL in the installer.
 
+Every build prints the compiler it used and the MSYS2 package versions, and puts the same list in `TOOLCHAIN.txt` inside the source archive. On 2026-12-30 that was gcc 16.2.0 with:
+
+```
+mingw-w64-x86_64-binutils 2.47-5
+mingw-w64-x86_64-cmake 4.5.2-1
+mingw-w64-x86_64-crt 14.0.0.r777.g38da246f8-2
+mingw-w64-x86_64-fribidi 1.0.18-1
+mingw-w64-x86_64-gcc 16.2.0-8
+mingw-w64-x86_64-headers 14.0.0.r777.g38da246f8-2
+mingw-w64-x86_64-libwinpthread 14.0.0.r777.g38da246f8-2
+mingw-w64-x86_64-ninja 1.13.2-1
+mingw-w64-x86_64-winpthreads 14.0.0.r777.g38da246f8-2
+```
+
+### If MSYS2's mingw64 gcc goes away
+
+MSYS2 has started dropping packages from its MINGW64 environment. VLC 3 for Windows is built against msvcrt, so the engine has to be too: a UCRT build would put two C runtimes in one process. [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases)'s msvcrt build works in gcc's place. Unpack `llvm-mingw-<date>-msvcrt-x86_64.zip` and point the build at it:
+
+```
+py tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
+```
+
+cmake, ninja and FriBidi still come from MSYS2. That build goes to `build/engine-<folder name>/out`, so it never replaces the release build. With llvm-mingw 20261215 (clang 23.1.8) the DLL passed the build's import and entry point check, loaded in VLC 3.0.24 and drew the skin the same as the gcc build. It links LLVM's libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. Those are Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one.
+
 ## License
 
 The engine is VideoLAN's skins2 code with changes, so it's under the GNU GPL version 2 or later, like VLC itself. FreeType offers two licenses, and the engine takes its GPL version 2 option, since the FreeType License doesn't mix with GPL 2. GNU FriBidi is under the LGPL 2.1. The rest of Nocturne stays MIT. Every release attaches `engine-source.tar.xz` with the complete source the DLL was built from: the patched VLC files, this folder, the build script and the FreeType and FriBidi tarballs.
