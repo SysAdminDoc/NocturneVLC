@@ -583,8 +583,12 @@ class Build:
                 out.append(self.button(f"{L}_pl_hide", px, by, pl_on, "main.setLayout(player)", "Hide Playlist",
                                        anchor))
             else:
-                out.append(self.button(f"{L}_pl_show", px, by, pl_off, "main.setLayout(library_video)",
-                                       "Show Playlist", anchor))
+                # stopped: the library view, where the next video fills the window; playing: the
+                # playlist beside the video, since the library view gives a playing video the whole window
+                out.append(self.button(f"{L}_pl_show", px, by, pl_off, "main.setLayout(library)",
+                                       "Show Playlist", anchor, visible=NO_VOUT))
+                out.append(self.button(f"{L}_pl_show_v", px, by, pl_off, "main.setLayout(library_video)",
+                                       "Show Playlist", anchor, visible="vlc.hasVout"))
         dx = P(316) if not fsc else P(280)
         out.append(self.image(f"{L}_div2", dx, y0 + (CTRL - P(20)) // 2, div, anchor))
         lx = dx + P(12)
