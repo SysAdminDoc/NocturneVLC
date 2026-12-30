@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- View > Minimal View, like VLC's Minimal Interface: just the title bar, the seek bar and the controls, at a fixed height. The middle caption button, the playlist button or a double click on the title bar goes back to the full window. A video keeps playing in the minimal view but only shows in fullscreen.
+- With the engine, a maximized window switched to the minimal view is restored first. Before, dragging the minimal bar and going back to the full window left it at the maximized size, partly off the screen.
 - Light and true-black versions of the skin, at all five sizes. Setup has a new Colors page and a `/COLORS=` switch. Light leaves VLC's dark mode off so its menus and dialogs match, and true black (pure black panels for OLED screens) keeps it on. The release adds `Nocturne-Light-125.vlt` and `Nocturne-Black-125.vlt` style files next to the dark ones.
 - Skin files are uncompressed now. Setup carries all fifteen builds in about 6 MB, down from 7.6 MB for five, because its own compression stores the fonts they share once.
 - Skin files no longer hold folders. VLC 4's skin engine can't unpack folders (its own default skin fails the same way), so this clears one of the two unpacking bugs that keep Nocturne from loading there. README says where VLC 4 stands.

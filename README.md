@@ -22,6 +22,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - The playlist view VLC opens with, cover art (or the cone) in the corner of the sidebar.
 - When a video starts it fills the window, the way VLC does it. The playlist button brings the list back and moves the video into the art box.
 - A now-playing view with big cover art, the title and the time.
+- View > Minimal View shrinks the window to the seek bar and the controls, handy for music. A video keeps playing there but only shows in fullscreen, so the middle caption button (or a double click on the title bar) brings the full window back.
 - The ten-band equalizer with preamp and an on/off switch.
 - Floating controls in fullscreen.
 - Loop all, loop one and shuffle, lit orange when they're on.

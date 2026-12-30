@@ -256,7 +256,13 @@ def run_step(step):
     elif kind == 'snap':
         snap(arg + '_')
     elif kind == 'rect':
-        print('rect', rect(biggest()))
+        hwnd = biggest()
+        cls = ctypes.create_unicode_buffer(256); user32.GetClassNameW(hwnd, cls, 256)
+        title = ctypes.create_unicode_buffer(256); user32.GetWindowTextW(hwnd, title, 256)
+        print('rect', rect(hwnd), f'hwnd={hwnd:#x} class={cls.value!r} title={title.value!r}')
+        for other in windows():
+            if other != hwnd and rect(other)[2] * rect(other)[3] >= rect(hwnd)[2] * rect(hwnd)[3]:
+                print('  as big:', rect(other), f'hwnd={other:#x}')
     elif kind == 'down':
         hwnd = biggest()
         px, py = window_point(hwnd, arg)

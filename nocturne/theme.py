@@ -279,11 +279,15 @@ class Build:
         return el("Text", attrs, indent=3)
 
     # ---- regions --------------------------------------------------------------------------------
-    def title_bar(self, L: str) -> list[str]:
+    def title_bar(self, L: str, minimal: bool = False) -> list[str]:
         P, W, TB = self.P, self.W, self.TB
         out = []
         bg = self.tile("tb_bg", P(8), TB, C.TITLE_BG)
-        for cond, act in (("not main.isMaximized", "main.maximize()"), ("main.isMaximized", "main.unmaximize()")):
+        if minimal:
+            double = [(None, "main.setLayout(library)")]
+        else:
+            double = [("not main.isMaximized", "main.maximize()"), ("main.isMaximized", "main.unmaximize()")]
+        for cond, act in double:
             out.append(self.image(f"{L}_tb_{act[5:9]}", 0, 0, bg, "tl-tr", width=W, height=TB, resize="mosaic",
                                   action="move", action2=act, visible=cond))
         ic = P(18)
@@ -298,7 +302,7 @@ class Build:
                              visible="not vlc.isStopped"))
         return out
 
-    def caption_buttons(self, L: str) -> list[str]:
+    def caption_buttons(self, L: str, minimal: bool = False) -> list[str]:
         P, W, TB = self.P, self.W, self.TB
         bw = P(46)
         g = P(10)
@@ -349,10 +353,14 @@ class Build:
         rs = outline_ids("restore", True)
         cl = make("close", g_close, hover_bg=C.CLOSE_HOVER, hover_fg=C.WHITE)
         x = W - 3 * bw
+        if minimal:  # the middle button opens the full window, which is what maximize means here
+            middle = self.button(f"{L}_cap_full", x + bw, 0, mx, "main.setLayout(library)", "Full View", "tr-tr")
+        else:
+            middle = self.checkbox(f"{L}_cap_max", x + bw, 0, mx, rs, "main.isMaximized", "main.maximize()",
+                                   "main.unmaximize()", "Maximize", "Restore Down", "tr-tr")
         return [
             self.button(f"{L}_cap_min", x, 0, mn, "vlc.minimize()", "Minimize", "tr-tr"),
-            self.checkbox(f"{L}_cap_max", x + bw, 0, mx, rs, "main.isMaximized", "main.maximize()",
-                          "main.unmaximize()", "Maximize", "Restore Down", "tr-tr"),
+            middle,
             self.button(f"{L}_cap_close", x + 2 * bw, 0, cl, "vlc.quit()", "Close", "tr-tr"),
         ]
 
@@ -794,6 +802,25 @@ class Build:
         return el("Layout", {"id": lid, "width": self.W, "height": self.H, "minwidth": min_w, "minheight": min_h,
                              "maxwidth": 10000, "maxheight": 10000}, items, indent=2)
 
+    def minimal_layout(self) -> str:
+        """View > Minimal View, like VLC's Minimal Interface: the title bar, the seek row and the controls. With
+        no Video control here, skins2 plays video in its own window. The playlist button, the middle caption
+        button and a double click on the title bar bring the full window back."""
+        P, L, TB, SEEK, CTRL = self.P, "minimal", self.TB, self.SEEK, self.CTRL
+        H = TB + SEEK + CTRL
+        items = self.title_bar(L, minimal=True)
+        items += self.seek_row(L, y=TB)
+        items += self.controls(L, "minimal", y=TB + SEEK)
+        e = P(4)  # resize strips along the right edge, matching the rows they sit on (see edges)
+        seek = self.tile("seek_bg", P(8), SEEK, C.CONTROLS_BG, "top")
+        ctrl = self.tile("ctrl_bg", P(8), CTRL, C.CONTROLS_BG)
+        for name, y, h, tile in (("seek", TB, SEEK, seek), ("ctrl", TB + SEEK, CTRL, ctrl)):
+            items.append(self.image(f"{L}_edge_r_{name}", self.W - e, y, tile, "tr-tr", width=e, height=h,
+                                    resize="mosaic", action="resizeE"))
+        items += self.caption_buttons(L, minimal=True)
+        return el("Layout", {"id": L, "width": self.W, "height": H, "minwidth": self.MIN_W, "minheight": H,
+                             "maxwidth": 10000, "maxheight": H}, items, indent=2)
+
     def eq_window(self) -> str:
         P = self.P
         w, h = P(560), P(276)
@@ -912,7 +939,8 @@ class Build:
                                 ("Full VLC Menu...", "dialogs.popup()"), ("Preferences", "dialogs.prefs()"), None,
                                 ("Effects and Filters", "dialogs.extended()"), ("Bookmarks", "dialogs.bookmarks()")]),
             menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
-                               ("Hide Playlist", "main.setLayout(player)"), None,
+                               ("Hide Playlist", "main.setLayout(player)"),
+                               ("Minimal View", "main.setLayout(minimal)"), None,
                                ("Fullscreen", "vlc.fullscreen()"), ("Always on Top", "vlc.onTop()"), None,
                                ("Equalizer", "eq.show()"), ("Change Skin...", "dialogs.changeSkin()"),
                                # engine only, so it stays last (VLC's own skin engine drops it)
@@ -923,7 +951,7 @@ class Build:
         P = self.P
         # skins2 makes each layout it adds the active one, so the default view goes last
         layouts = [self.main_layout("player", "player"), self.main_layout("library_video", "library_video"),
-                   self.main_layout("library", "library")]
+                   self.minimal_layout(), self.main_layout("library", "library")]
         windows = [el("Window", {"id": "main", "x": P(120), "y": P(80), "dragdrop": "true", "playondrop": "true"},
                       layouts, indent=1),
                    self.eq_window(), self.fsc_window()]

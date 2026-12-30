@@ -1,9 +1,5 @@
 # Roadmap
 
-## Open
-
-- Minimal layout to match VLC's View > Minimal Interface: controls and seek bar only, no playlist. (Research 2026-12-30: VeLoCity's audio mini window, material3-vlc's mini player and Hind's compact audio mode show people want this.)
-
 ## Limits of VLC skins
 
 These come from VLC itself. A skin can't change them, so they're listed here instead of in the README.
@@ -16,6 +12,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
 - Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed and the total time doesn't switch to the time left, for the same reason.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
+- In the minimal view a playing video only shows in fullscreen. VLC's skin engine puts a video with no video area in the layout into its fullscreen window, and a skin can't grow the window when a video starts.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 

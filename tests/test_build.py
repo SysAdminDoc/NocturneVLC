@@ -127,3 +127,17 @@ def test_light_and_true_black_recolor_the_skin_and_leave_dark_alone():
     h = frames.height // 101
     assert frames.getpixel(((frames.width - 1) // 2, 101 * h - 1))[:3] == (0, 0, 0)  # the wedge's gap shows the row
     assert build(1.0)["theme.xml"] == dark  # the palette is back to dark after the other builds
+
+
+def test_minimal_view_is_the_two_bars_at_a_fixed_height_and_opens_from_the_view_menu():
+    b = Build(1.25)
+    root = ET.fromstring(b.theme_xml())
+    mini = next(e for e in root.iter("Layout") if e.get("id") == "minimal")
+    height = b.TB + b.SEEK + b.CTRL
+    assert int(mini.get("height")) == int(mini.get("minheight")) == int(mini.get("maxheight")) == height
+    assert int(mini.get("minwidth")) == b.MIN_W  # the whole control row still fits
+    tags = {e.tag for e in mini.iter()}
+    assert "Video" not in tags and "Playlist" not in tags
+    assert any(e.get("action") == "main.setLayout(library)" for e in mini.iter("Button"))  # the Full View button
+    view = next(e for e in root.iter("PopupMenu") if e.get("id") == "menu_view")
+    assert ("Minimal View", "main.setLayout(minimal)") in [(i.get("label"), i.get("action")) for i in view]
