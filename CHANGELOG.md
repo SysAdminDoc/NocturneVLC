@@ -1,24 +1,27 @@
 # Changelog
 
-## Unreleased
+## v0.0.4 - 2026-12-30
 
 - Tools opens VLC's real Effects and Filters window and the Bookmarks window. It used to open VLC's whole right-click menu, which is still there as Full VLC Menu.
 - Titles in Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and other scripts the skin's font doesn't have are drawn with Windows' own fonts instead of as empty boxes.
 - The mouse wheel over the seek bar jumps VLC's short jump, 10 seconds unless you've changed it in Preferences, and follows the reversed wheel setting. It used to move 5% of the file, six minutes on a two-hour film.
 - Show Playlist and Hide Playlist work on the first click while a video plays and after it stops. Before, the button or the View menu could switch views without showing or hiding anything.
-- Showing or hiding the playlist keeps the window's size, so a maximized window stays maximized instead of shrinking back while still acting maximized.
-- On a first run the window fits the screen, and Setup picks one skin size smaller when the one for your display scale wouldn't fit (1366 x 768 at 125%, say). The controls used to open below the taskbar on smaller screens.
+- Showing or hiding the playlist keeps the window's size, so a maximized window stays maximized. It used to shrink back while still acting maximized.
+- On a first run the window fits the screen, and Setup picks one skin size smaller when the one for your display scale wouldn't fit (1366 x 768 at 125%, say). With 32-bit VLC, which runs without the engine, Setup checks the whole window where it first opens. The controls used to open below the taskbar on smaller screens.
 - A window saved with its title bar above or beside the screen comes back where you can grab it. Any sliver of the window on screen used to count.
+- A window brought back from a monitor that's gone, or one the new minimum size makes taller, shrinks and moves to fit the screen so its controls don't end up under the taskbar.
 - No resize grip or resizable edges on a maximized window.
 - The now-playing view no longer piles the title onto the cover art at its smallest size, and the sidebar's artwork no longer covers Open Disc. All three views share one minimum size now.
 - The empty part of the seek, volume and equalizer sliders is easier to see against the dark background.
-- The skin's dark menus keep highlighted text readable on a light Windows accent color, size themselves for the monitor they open on, and step aside for a Windows contrast theme.
+- The skin's dark menus keep highlighted text readable on a light Windows accent color and size themselves for the monitor they open on. With a Windows contrast theme on, they go back to standard Windows menus.
+- The dark border meant for the skin's menus no longer lands on other menus the window opens, such as Windows' own window menu.
 - Fullscreen controls keep working after you switch skins with Change Skin. Switching used to unhook them until VLC restarted.
-- The engine is built on FreeType 2.15.0, which fixes security problems in font handling, and credits FreeType under its GPL 2 option, the one that fits the engine's license.
+- The engine is built on FreeType 2.15.0, which fixes security problems in font handling. FreeType is now credited under its GPL 2 option, the one that fits the engine's license.
 - A silent uninstall with VLC open stops instead of leaving VLC set to a skin that's gone.
-- Setup still notices VLC running with the skin when Windows can't answer its process query.
+- Setup reads Windows' process list to see whether VLC is running, so it still notices VLC when the WMI service can't answer.
 - Installing again against another VLC settings folder (`/VLCDIR`) puts the first folder's settings back first, so uninstalling restores each one properly.
-- Setup and `python -m nocturne install` change the line VLC actually reads when `vlcrc` has the same setting twice, and an edited `vlcrc` always ends with a line break, so the skin path no longer loses its last letter.
+- Setup and `python -m nocturne install` change the line VLC actually reads when `vlcrc` has the same setting twice, and an edited `vlcrc` always ends with a line break, so the skin path no longer loses its last letter. Uninstalling also comments out the copy an earlier version edited, so VLC doesn't fall back to a skin that's gone.
+- A `vlcrc` that mixes Windows and Unix line endings keeps all of its other lines when Setup or `python -m nocturne install` edits it.
 
 ## v0.0.3 - 2026-12-29
 
