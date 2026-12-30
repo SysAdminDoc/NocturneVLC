@@ -580,6 +580,27 @@ index f1c65f5..23d14c3 100644
      };
  
      /// Store the bitmaps by ID
+diff --git a/src/vout_manager.cpp b/src/vout_manager.cpp
+index e555e5e..205fe03 100644
+--- a/src/vout_manager.cpp
++++ b/src/vout_manager.cpp
+@@ -132,6 +132,16 @@ void VoutManager::restoreVoutConfig( bool b_success )
+             it->pCtrlVideo = pCtrlVideo;
+         }
+     }
++
++    // Nocturne: a theme loaded during fullscreen places its controller for the primary screen, and only
++    // entering fullscreen moves it, so put it over the fullscreen video now
++    if( m_pFscWindow && VlcProc::instance( getIntf() )->getFullscreenVar().get() &&
++        m_pVoutMainWindow->getWidth() > 0 && m_pVoutMainWindow->getHeight() > 0 )
++    {
++        m_pFscWindow->moveTo( m_pVoutMainWindow->getLeft(), m_pVoutMainWindow->getTop(),
++                              m_pVoutMainWindow->getWidth(), m_pVoutMainWindow->getHeight() );
++        msg_Dbg( getIntf(), "fullscreen controller moved over the video after a skin change" );
++    }
+ }
+ 
+ 
 diff --git a/src/window_manager.cpp b/src/window_manager.cpp
 index 7941cd5..3bb32da 100644
 --- a/src/window_manager.cpp

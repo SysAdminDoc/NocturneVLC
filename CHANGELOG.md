@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After a skin change made while a video plays fullscreen, the engine moves the fullscreen controls over the video. Before, the new skin left them placed for the main monitor.
 - The engine's maximize code now uses the same method name as VLC's master branch (commit 17aa8336), and window edge snapping uses the work area of the monitor the window is on, as upstream does.
 - The volume wedge has a gap at its middle that marks 100%. VLC's skin volume runs to 200%, so a half-full wedge used to look like half volume.
 - The control row shows the playback speed between slower and faster buttons, and clicking the speed goes back to normal speed. The engine has a new `vlc.normalSpeed()` action for that; VLC's own skin engine leaves that one click out and keeps the rest. The window's smallest width grew from 760 to 860 pixels (at 100%) so the speed and chapter buttons fit side by side.

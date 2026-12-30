@@ -63,13 +63,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: first confirm whether saved positions still update while the skin is in use. If they do, with "Continue playback" set to Always, reopening a half-watched file starts where it stopped.
   Complexity: L
 
-- [ ] P3: Keep the fullscreen controls over the video after a skin change during fullscreen
-  Why: a release review traced that a skin changed while a video plays fullscreen on a second monitor gives the new theme a controller placed for the primary screen, and nothing moves it until fullscreen is toggled. Stock skins2 does the same. Recommend: reposition the registered controller from the fullscreen window's bounds once the new theme loads, then check it on the right-hand monitor; if it can't be reproduced, drop the item.
-  Evidence: `src/skin_parser.cpp` 1044-1058 (initial position from the primary screen), `src/vout_manager.cpp` 116-135 (`restoreVoutConfig` reattaches video without moving the controller) and 347-349 (the only `moveTo`, on fullscreen entry).
-  Touches: `engine/nocturne-engine.patch` (`src/vout_manager.cpp`, `src/theme_loader.cpp`).
-  Acceptance: switch between two Nocturne sizes while fullscreen on a secondary monitor, move the mouse, and the controls show on that monitor.
-  Complexity: S
-
 - [ ] P3: Try the skin in a VLC 4 nightly
   Why: VLC 4 keeps skins2, and the installer already leaves the engine out for it, but nobody has checked how the skin looks there.
   Evidence: skins2 commits on VLC's master branch (2026); jbkempf.com post for 3.0.24 (VLC 4.0 still in progress); `installer/Nocturne.iss` (`DetectEngine`).

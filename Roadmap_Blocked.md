@@ -69,6 +69,15 @@ Items that need something from outside the code: a release that hasn't happened,
   Blocked: uploading to VLC Addons needs the maintainer's account there and a yes to publishing.
   Recommendation: upload the five .vlt files to VLC Addons now (they work without the engine) and hold the awesome-vlc entry until the installer is signed.
 
+- [ ] P3: Check the fullscreen controls after a skin change on a second monitor
+  Why: a skin changed while a video plays fullscreen on a second monitor gave the new theme a controller placed for the primary screen. Since 2026-12-30 the engine moves the controller over the fullscreen video in `VoutManager::restoreVoutConfig` (log line "fullscreen controller moved over the video after a skin change"), but that has only been built, not seen.
+  Evidence: `src/skin_parser.cpp` 1044-1058 (initial position from the primary screen); `src/vout_manager.cpp` (`restoreVoutConfig`, and the `moveTo` on fullscreen entry); `engine/nocturne-engine.patch`.
+  Touches: nothing, unless the check fails.
+  Acceptance: switch between two Nocturne sizes while fullscreen on a secondary monitor, move the mouse, and the controls show on that monitor.
+  Complexity: S
+  Blocked: this PC has one monitor, and the controller only shows on a real mouse move, which the hidden desktop can't give.
+  Recommendation: run the check the next time a second monitor is plugged in (one minute by hand); fallback is leaving the fix in, since it only runs when the fullscreen flag is on after a skin change.
+
 - [ ] P3: Offer the work-area maximize to VLC 3.0.x
   Why: VLC's master branch fixed skins2 maximize in commit 17aa8336, but 3.0.x still covers the taskbar. The engine now uses the same `getWorkArea(const GenericWindow&)` name, so its maximize hunk is a small backport.
   Evidence: VLC issue #30199; merge request 10536; `engine/nocturne-engine.patch` (`src/os_factory.hpp`, `src/window_manager.cpp`, `win32/win32_factory.*`).
