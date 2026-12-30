@@ -8,6 +8,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 
 - Maximize fills the monitor's work area, so the taskbar stays visible.
 - Dragging a maximized window by its title bar restores it under the pointer, like any other Windows window.
+- Switching a maximized window to a layout of another size (Nocturne's minimal view) restores it first. skins2 kept it flagged as maximized, so moving it and switching back brought the other layouts back at the maximized size, off the screen.
 - A maximized window is saved with its normal size and opens maximized next time. skins2 saved the maximized size as the window size, so VLC came back unmaximized and still covering the taskbar.
 - A window saved on a monitor that's since been unplugged opens on the main screen. One whose title bar ended up above or beside the screen comes back where you can grab it.
 - On a first run, and whenever a saved window would no longer fit (a bigger skin, a smaller screen), the window shrinks as far as its layout allows and moves inside the work area.
@@ -16,7 +17,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - The mouse wheel over the seek bar jumps by VLC's short jump setting (10 seconds unless changed) and follows its reversed wheel option. skins2 moved 5% of the file per notch.
 - Three more actions for skins: `dialogs.extended()` opens Effects and Filters, `dialogs.bookmarks()` opens Bookmarks and `vlc.normalSpeed()` puts playback back at normal speed.
 - Skin options that stay set across restarts. `option.<name>` works in a control's `visible` or `state` like any of VLC's own names, `option.toggle(<name>)` flips it, and the engine keeps the names that are on in the private `nocturne-options` setting. `engine.isLoaded` is always true. VLC's own skin engine resolves none of these names and shows every control that uses one, so a skin can give it a fallback by drawing an opaque control over it later in the layout, visible on `not engine.isLoaded`. Nocturne uses `option.remaining` for the time left.
-- The fullscreen controls keep working after a skin change. skins2 unhooked them until VLC restarted.
+- The fullscreen controls keep working after a skin change, and they move over the video on whichever monitor it's playing on. skins2 unhooked them until VLC restarted.
 
 Any skins2 skin works with it, not just Nocturne.
 

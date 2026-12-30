@@ -702,7 +702,7 @@ index e555e5e..cf6e424 100644
  
  
 diff --git a/src/window_manager.cpp b/src/window_manager.cpp
-index 7941cd5..3bb32da 100644
+index 7941cd5..a7630ad 100644
 --- a/src/window_manager.cpp
 +++ b/src/window_manager.cpp
 @@ -325,10 +325,9 @@ void WindowManager::maximize( TopWindow &rWindow )
@@ -728,6 +728,22 @@ index 7941cd5..3bb32da 100644
      // Iterate through the moving windows
      for( itMov = m_movingWindows.begin();
           itMov != m_movingWindows.end(); ++itMov )
+@@ -657,6 +656,15 @@ void WindowManager::addLayout( TopWindow &rWindow, GenericLayout &rLayout )
+ void WindowManager::setActiveLayout( TopWindow &rWindow,
+                                      GenericLayout &rLayout )
+ {
++    // A layout that doesn't share the current one's sizes doesn't take over its maximized size, so restore
++    // the window first. Otherwise it would stay flagged as maximized at another size, and restoring it later
++    // would leave the other layouts at the maximized size.
++    if( rWindow.m_pVarMaximized->get() &&
++        !rLayout.isTightlyCoupledWith( rWindow.getActiveLayout() ) )
++    {
++        msg_Dbg( getIntf(), "restoring the window before switching to a layout of another size" );
++        unmaximize( rWindow );
++    }
+     rWindow.setActiveLayout( &rLayout );
+     // Rebuild the dependencies
+     stopMove();
 diff --git a/src/window_manager.hpp b/src/window_manager.hpp
 index ede1f87..d0a8f36 100644
 --- a/src/window_manager.hpp
