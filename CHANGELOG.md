@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Tools opens VLC's real Effects and Filters window and the Bookmarks window. It used to open VLC's whole right-click menu, which is still there as Full VLC Menu.
+- Titles in Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and other scripts the skin's font doesn't have are drawn with Windows' own fonts instead of as empty boxes.
+- The mouse wheel over the seek bar jumps VLC's short jump, 10 seconds unless you've changed it in Preferences, and follows the reversed wheel setting. It used to move 5% of the file, six minutes on a two-hour film.
+- Show Playlist and Hide Playlist work on the first click while a video plays and after it stops. Before, the button or the View menu could switch views without showing or hiding anything.
+- Showing or hiding the playlist keeps the window's size, so a maximized window stays maximized instead of shrinking back while still acting maximized.
+- On a first run the window fits the screen, and Setup picks one skin size smaller when the one for your display scale wouldn't fit (1366 x 768 at 125%, say). The controls used to open below the taskbar on smaller screens.
+- A window saved with its title bar above or beside the screen comes back where you can grab it. Any sliver of the window on screen used to count.
+- No resize grip or resizable edges on a maximized window.
+- The now-playing view no longer piles the title onto the cover art at its smallest size, and the sidebar's artwork no longer covers Open Disc. All three views share one minimum size now.
+- The empty part of the seek, volume and equalizer sliders is easier to see against the dark background.
+- The skin's dark menus keep highlighted text readable on a light Windows accent color, size themselves for the monitor they open on, and step aside for a Windows contrast theme.
+- Fullscreen controls keep working after you switch skins with Change Skin. Switching used to unhook them until VLC restarted.
+- The engine is built on FreeType 2.15.0, which fixes security problems in font handling, and credits FreeType under its GPL 2 option, the one that fits the engine's license.
+- A silent uninstall with VLC open stops instead of leaving VLC set to a skin that's gone.
+- Setup still notices VLC running with the skin when Windows can't answer its process query.
+- Installing again against another VLC settings folder (`/VLCDIR`) puts the first folder's settings back first, so uninstalling restores each one properly.
+- Setup and `python -m nocturne install` change the line VLC actually reads when `vlcrc` has the same setting twice, and an edited `vlcrc` always ends with a line break, so the skin path no longer loses its last letter.
+
 ## v0.0.3 - 2026-12-29
 
 - Dark menus and dialogs. The installer turns on VLC's own dark mode, so the Playback, Audio, Video, Subtitle and Help menus, the right-click menu and VLC's dialogs (Preferences, Media Information and the rest) are dark. Uninstalling puts VLC's earlier setting back.

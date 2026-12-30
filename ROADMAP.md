@@ -15,6 +15,8 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - VLC's dark mode colors its menus and dialogs, and the engine's dark menus copy them: highlights take the Windows accent color, not the skin's orange.
 - The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
+- Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
+- Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
@@ -23,87 +25,13 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, competing skins and Microsoft's Windows docs.
 
-### P0
-
-- [ ] P0: Rebuild the engine on FreeType 2.15.0
-  Why: the engine links FreeType 2.14.1. FreeType 2.14.3 (2026-03-22) says "All users should update", and 2.15.0 (2026-10-12) fixes more, including CVE-2026-95512. Any skin's fonts go through this code.
-  Evidence: FreeType docs/CHANGES; `tools/build_engine.py:42`; VLC's 3.0.x NEWS already moves its own build to FreeType 2.15.0; VideoLAN SB-VLC-3024 shows crafted skins are an attack path.
-  Touches: `tools/build_engine.py` (URL and SHA-256 in `SOURCES`), `NOTICE`, `engine/README.md`.
-  Acceptance: `tools/build_engine.py` fetches freetype-2.15.0.tar.xz against a pinned SHA-256, `check_dll()` passes, VLC logs `nocturne debug:` lines with the 125% skin, its text renders as before in a `tools/capture.py` shot, and NOTICE names 2.15.0.
-  Complexity: S
-
-### P1
-
-- [ ] P1: Credit FreeType under its GPLv2 option
-  Why: NOTICE and engine/README.md say FreeType is used under the FreeType License, which isn't compatible with GPL version 2, and the engine is GPL-2.0-or-later.
-  Evidence: freetype.org/license.html ("compatible with the GNU Public License (GPL) version 3, but not with the GPL version 2"); `NOTICE:26`; `engine/README.md:45`; `collect_licenses()` ships only `FreeType-FTL.txt` (`tools/build_engine.py:247`).
-  Touches: `NOTICE`, `engine/README.md`, `tools/build_engine.py` (`collect_licenses`).
-  Acceptance: both files say the engine uses FreeType under the GPL version 2, and the installed licenses folder carries FreeType's `LICENSE.TXT` (its dual-license statement) beside the FTL text.
-  Complexity: S
-
-- [ ] P1: Fall back to system fonts for scripts Inter doesn't cover
-  Why: Inter has no Chinese, Japanese, Korean, Arabic, Hebrew, Thai or Devanagari glyphs, and skins2 draws a missing glyph as glyph 0, so titles in those scripts show as boxes in the playlist and title bar.
-  Evidence: fontTools check of `nocturne/fonts/Inter-Regular.ttf` (no U+4E2D, U+3042, U+AC00, U+0627, U+05D0, U+0E01, U+0915); skins2 `src/ft2_font.cpp` calls `FT_Get_Char_Index` on one face with no fallback.
-  Touches: `engine/nocturne-engine.patch` (`src/ft2_font.cpp`, `src/ft2_font.hpp`).
-  Acceptance: when the skin's face has no glyph, the engine draws it from Segoe UI, Microsoft YaHei UI, Yu Gothic UI, Malgun Gothic, Leelawadee UI or Nirmala UI in `%WINDIR%\Fonts` at the same pixel size. A capture of a playlist holding files named in those seven scripts shows readable titles, and Latin rows are pixel-identical to before.
-  Complexity: M
-
-- [ ] P1: Open the real Effects and Filters dialog from Tools
-  Why: Tools > "Effects, Sync and More..." opens VLC's whole right-click menu instead of the Effects window. VLC's Qt side can show that dialog, but stock skins2 never registers a command for it.
-  Evidence: `nocturne/theme.py:809` maps it to `dialogs.popup()`; skins2 `parser/interpreter.cpp` has no `dialogs.extended()`; Qt `dialogs_provider.cpp:177-180` handles `INTF_DIALOG_BOOKMARKS` and `INTF_DIALOG_EXTENDED`; stock skins2 drops menu items with unknown actions (`parser/builder.cpp:361-364`).
-  Touches: `engine/nocturne-engine.patch` (`parser/interpreter.cpp`, `commands/cmd_dialogs.hpp`, `src/dialogs.cpp`), `nocturne/theme.py` (`popups()`).
-  Acceptance: the engine accepts `dialogs.extended()` and `dialogs.bookmarks()`; Tools lists "Effects and Filters" and "Bookmarks", and each opens its VLC window. Without the engine the skin still loads and those two items are simply absent.
-  Complexity: S
-
-- [ ] P1: Make the wheel over the seek bar move a fixed 10 seconds
-  Why: skins2 moves the seek slider 5% of the file per wheel notch, which is a minute on a 20-minute file and six minutes on a two-hour film. Users of skins report exactly that.
-  Evidence: VideoLAN forum t=167420 (2026-02-23, "time jumps are much larger, one minute or more"); skins2 `utils/var_percent.hpp:39` (`m_step( .05f )`) and `controls/ctrl_slider.cpp:448`.
-  Touches: `engine/nocturne-engine.patch` (`vars/time.hpp`, `vars/time.cpp`: `StreamTime::getStep()` returns 10 s over the length, 5% when the length is unknown).
-  Acceptance: one wheel notch over the seek bar moves playback 10 s (plus or minus 1 s) on both a 3-minute and a 2-hour file, shown by the elapsed time before and after in a capture. The same thread says the arrow keys also jump further under skins: check Left and Right against VLC's standard window and fix the engine side if they differ.
-  Complexity: S
-
-- [ ] P1: Respect Windows high contrast
-  Why: the engine forces dark menus whatever the Windows contrast theme, and Microsoft asks high contrast apps to drop images behind text. foobar2000 turns its dark mode off in high contrast.
-  Evidence: Microsoft Learn high-contrast guidance; foobar2000 changelog ("Forcefully suppressed dark mode if High Contrast is active."); `engine/nocturne-engine.patch` has no `SPI_GETHIGHCONTRAST` check.
-  Touches: `engine/nocturne-engine.patch` (`win32/win32_popup.cpp`, `win32/win32_factory.cpp` on `WM_SYSCOLORCHANGE`), `README.md` (one line pointing high contrast users to Native style).
-  Acceptance: with a Windows contrast theme on, the skin's menus draw in system colors and the engine sets no dark menu border. When it's turned off, the dark menus come back without restarting VLC.
-  Complexity: S
-
-- [ ] P1: Move the installer to Inno Setup 7.1.1
-  Why: Inno Setup 6.7.0 added RedirectionGuard, on by default, which blocks junction and symlink redirection attacks against Setup and Uninstall. Nocturne's 6.6 build doesn't have it, and Inno 7 is now the recommended download. In a per-user setup like this one, a VLC started from the last page still inherits the mitigation (Inno plans to change that in a later 7.x), so that launch needs a check.
-  Evidence: jrsoftware.org is7-whatsnew and is6-whatsnew (6.7.4 notes, 2026-10-28), isdl.php; `installer/Nocturne.iss` is built with 6.6.
-  Touches: `installer/Nocturne.iss`, `tools/release.py` (`find_iscc` looks in an "Inno Setup 7" folder), the build line in `README.md`.
-  Acceptance: `tools/release.py` builds Setup with ISCC 7.1.1, the dark wizard still renders, and an install, upgrade and uninstall round trip leaves `vlcrc` and `vlc-qt-interface.ini` identical apart from the managed keys. "Start VLC" opens VLC and it plays a file from a normal folder.
-  Complexity: S
-
 ### P2
-
-- [ ] P2: Fail a silent uninstall while VLC is open
-  Why: an interactive uninstall waits for VLC to close, but `/VERYSILENT` goes ahead, and VLC then rewrites `vlcrc` on exit pointing at the skin that was just removed.
-  Evidence: `installer/Nocturne.iss:644-647` (`Result := UninstallSilent or ...`).
-  Touches: `installer/Nocturne.iss` (`InitializeUninstall`).
-  Acceptance: `unins000.exe /VERYSILENT /SUPPRESSMSGBOXES` with vlc.exe running exits non-zero and leaves the skin, engine and `vlcrc` untouched. With VLC closed it uninstalls as before.
-  Complexity: S
 
 - [ ] P2: Write a plugins.dat for the engine folder
   Why: libvlccore scans every folder in `VLC_PLUGIN_PATH`, so every 64-bit libVLC 3 program (VLC, python-vlc scripts, apps built on libVLC) loads the engine DLL at startup just to read its description when no cache exists.
   Evidence: `src/modules/bank.c` and `src/libvlc-module.c` (plugins cache) on VLC's 3.0.x branch; python-vlc keeps an existing `VLC_PLUGIN_PATH`; OBS's VLC source loads the installed `libvlc.dll`.
-  Touches: `installer/Nocturne.iss` (run the found VLC's `vlc-cache-gen.exe` on `{app}\plugins` after copying the DLL), `README.md` (say which programs see the variable).
+  Touches: `installer/Nocturne.iss` (run the found VLC's `vlc-cache-gen.exe` on `{app}\plugins` after copying the DLL, skip it when VLC isn't installed yet, and delete `plugins.dat` on uninstall so the folder goes away), `README.md` (say which programs see the variable).
   Acceptance: after install, `plugins.dat` sits beside `libnocturne_plugin.dll`, a verbose VLC log no longer says it can't read that folder's `plugins.dat`, and VLC still loads the engine. A reinstall regenerates the cache.
-  Complexity: S
-
-- [ ] P2: Rescue windows whose title bar is off screen
-  Why: the engine's off-screen check accepts a window that overlaps any monitor by one pixel, so a window saved with its title bar above the screen (after a resolution change) can't be dragged back.
-  Evidence: `engine/nocturne-engine.patch` line 275 (`MonitorFromRect(..., MONITOR_DEFAULTTONULL)` on the whole window).
-  Touches: `engine/nocturne-engine.patch` (`Win32Factory::isOnScreen`, `Theme::applyConfig`).
-  Acceptance: a `nocturne-config` with the main window at y=-500 reopens at the work area's top-left plus 40; a window hanging half off the right edge with its title bar visible keeps its place.
-  Complexity: S
-
-- [ ] P2: Size the dark menus for the monitor they open on
-  Why: the dark popup menus cache one font from the system DPI and scale by the screen DC, so on a second monitor at a different scale they come out too big or too small next to VLC's Qt menus.
-  Evidence: `engine/nocturne-engine.patch` lines 377-392 (`menuFont()`, `scaled()`); Microsoft Learn `GetDpiForWindow` and the high-DPI guide.
-  Touches: `engine/nocturne-engine.patch` (`win32/win32_popup.cpp`: `SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, ...)` with the owner window's DPI, one cached font per DPI).
-  Acceptance: on a 100% plus 150% two-monitor setup, the Media menu's text matches the height of VLC's Playback menu on both monitors.
   Complexity: S
 
 - [ ] P2: Playback speed readout with slower, faster and normal-speed buttons
@@ -138,7 +66,7 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Why: users of skins say shortcuts like Ctrl+P stop working. skins2 hands keys to VLC's Qt side, which only matches accelerators found on its popup menu, so some may fail. Recommend: fix whatever fails, because these are VLC's existing accelerators and the skin's promise is VLC's standard behavior, so nothing new gets added.
   Evidence: VideoLAN forum t=167746 (2026-09-06) and t=151391 ("standard shortcuts or keys do not work"); skins2 `src/top_window.cpp:198-210` and Qt `dialogs_provider.cpp:853-881` (`sendKey`).
   Touches: `tools/capture.py` (a step for Ctrl key chords), `engine/nocturne-engine.patch` (`src/top_window.cpp`) if a fix is needed.
-  Acceptance: a hidden-desktop run shows Ctrl+O opening Open File, Ctrl+P opening Preferences and Ctrl+E opening Effects and Filters with the engine loaded, or each failing one is fixed and then passes.
+  Acceptance: a hidden-desktop run shows Ctrl+O opening Open File, Ctrl+P opening Preferences and Ctrl+E opening Effects and Filters with the engine loaded, or each failing one is fixed and then passes. Left and Right jump the same distance as in VLC's standard window (forum t=167420 says they jump further under skins).
   Complexity: M
 
 - [ ] P2: Pin and back up the engine toolchain
@@ -178,11 +106,18 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: a build option produces `.vlt` files with #000000 surfaces at all five scales, and Setup offers it.
   Complexity: S (after the light variant)
 
-- [ ] P3: Raise the empty seek and volume track to 3:1 contrast
-  Why: the unfilled part of the seek bar, volume wedge and EQ tracks is 1.60:1 against the control row, under the 3:1 WCAG asks of UI components. #64646A reaches 3.07:1.
-  Evidence: WCAG 2.2 SC 1.4.11 Non-text Contrast; `nocturne/palette.py` (`TRACK = "#3A3A40"` on `CONTROLS_BG = "#16161A"`).
-  Touches: `nocturne/palette.py`, `docs/screenshots/`.
-  Acceptance: `TRACK` measures at least 3:1 on `CONTROLS_BG`, and refreshed screenshots still read as the approved concept.
+- [ ] P3: Follow a Windows contrast theme switch without restarting VLC
+  Why: the engine picks dark or system menus when the skin loads, so turning a contrast theme on or off while VLC runs leaves the menus as they were until the skin reloads.
+  Evidence: `engine/nocturne-engine.patch` (`Win32Popup` reads `SPI_GETHIGHCONTRAST` in its constructor); Microsoft Learn high-contrast guidance (`WM_SYSCOLORCHANGE`, `WM_SETTINGCHANGE`).
+  Touches: `engine/nocturne-engine.patch` (`win32/win32_popup.cpp`: rebuild the items as owner-drawn or plain when the setting flips, `win32/win32_factory.cpp` for the message).
+  Acceptance: with VLC open, turning a contrast theme on makes the next Media menu use system colors, and turning it off brings the dark menu back.
+  Complexity: S
+
+- [ ] P3: Move the installer to Inno Setup 7
+  Why: Inno Setup 6.7.0 added RedirectionGuard, on by default, against junction and symlink redirection attacks on Setup and Uninstall, and Inno 7 is the recommended download now. Recommend: stay on 6.6 until Inno lets the post-install launch opt out, which it plans for a later 7.x. The guard mainly protects elevated installers while this one runs per user, Nocturne doesn't use `extractarchive` (the 7.1.1 fix), and a VLC started from Setup's last page would inherit the guard and stop following junctions a normal user made, so media in such folders wouldn't open. Fallback: move sooner if a 6.x security advisory lands.
+  Evidence: jrsoftware.org is7-whatsnew and is6-whatsnew (6.7.4 notes, 2026-10-28), isdl.php; `installer/Nocturne.iss` is built with 6.6.
+  Touches: `installer/Nocturne.iss`, `tools/release.py` (`find_iscc` looks in an "Inno Setup 7" folder), the build line in `README.md`.
+  Acceptance: `tools/release.py` builds Setup with ISCC 7, the dark wizard still renders, an install, upgrade and uninstall round trip leaves `vlcrc` and `vlc-qt-interface.ini` identical apart from the managed keys, and "Start VLC" plays a file from a normal folder and one reached through a junction.
   Complexity: S
 
 - [ ] P3: Pick the skin build that matches each monitor's scale
@@ -194,7 +129,7 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 
 - [ ] P3: Continue playback with the skin
   Why: VLC's standard window offers to resume where you left off, and with skins it doesn't.
-  Evidence: VLC issue #22356 ("Continue playback doesn't work when using skin").
+  Evidence: VLC issue #22356 ("Continue playback doesn't work when using skin"). VLC 3.0.24's Qt module starts its input manager even as the dialogs provider (`qt.cpp:605-608`), and that saves positions (`input_manager.cpp:161-171`), but the resume prompt hangs off the main window (`main_interface.cpp:394`), which isn't created in dialogs-provider mode (`qt.cpp:629`). So the saved positions are likely there and only the prompt is missing.
   Touches: `engine/nocturne-engine.patch` (read the saved positions and honor `qt-continue`).
   Acceptance: first confirm whether saved positions still update while the skin is in use. If they do, with "Continue playback" set to Always, reopening a half-watched file starts where it stopped.
   Complexity: L
