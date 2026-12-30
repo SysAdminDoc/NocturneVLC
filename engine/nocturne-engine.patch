@@ -357,7 +357,7 @@ index 69bbf0f..b34a457 100644
      add_submodule ()
          set_capability( "vout window", 51 )
 diff --git a/src/theme.cpp b/src/theme.cpp
-index 710047e..a410f87 100644
+index 710047e..ea60af1 100644
 --- a/src/theme.cpp
 +++ b/src/theme.cpp
 @@ -24,6 +24,8 @@
@@ -369,7 +369,7 @@ index 710047e..a410f87 100644
  #include <sstream>
  
  
-@@ -51,11 +53,50 @@ void Theme::loadConfig()
+@@ -51,11 +53,54 @@ void Theme::loadConfig()
      }
      else
      {
@@ -383,7 +383,6 @@ index 710047e..a410f87 100644
 +{
 +    // the theme's own size and position assume a big screen; on a small one the controls would
 +    // open below the taskbar, so shrink each window as far as its layout allows and move it in
-+    OSFactory *pOsFactory = OSFactory::instance( getIntf() );
 +    IDmap<TopWindowPtr>::const_iterator it;
 +    for( it = m_windows.begin(); it != m_windows.end(); ++it )
 +    {
@@ -392,27 +391,32 @@ index 710047e..a410f87 100644
 +        if( !pWin->getInitialVisibility() )
 +            continue;
 +        GenericLayout &rLayout = const_cast<GenericLayout &>( pWin->getActiveLayout() );
-+        int x = pWin->getLeft(), y = pWin->getTop();
-+        int width = rLayout.getWidth(), height = rLayout.getHeight();
-+        SkinsRect work = pOsFactory->getWorkAreaNear( x, y, width, height );
-+        int fitW = std::max( std::min( width, work.getWidth() ), rLayout.getMinWidth() );
-+        int fitH = std::max( std::min( height, work.getHeight() ), rLayout.getMinHeight() );
-+        if( fitW != width || fitH != height )
-+        {
-+            m_windowManager.startResize( rLayout, WindowManager::kResizeSE );
-+            m_windowManager.resize( rLayout, fitW, fitH );
-+            m_windowManager.stopResize();
-+        }
-+        int left = std::max( work.getLeft(), std::min( x, work.getRight() - fitW ) );
-+        int top = std::max( work.getTop(), std::min( y, work.getBottom() - fitH ) );
-+        if( left != x || top != y )
-+        {
-+            msg_Dbg( getIntf(), "fitting window %s to the screen at %d,%d (%dx%d)",
-+                     it->first.c_str(), left, top, fitW, fitH );
-+            m_windowManager.startMove( *pWin );
-+            m_windowManager.move( *pWin, left, top );
-+            m_windowManager.stopMove();
-+        }
++        fitWindow( it->first, *pWin, rLayout, pWin->getLeft(), pWin->getTop() );
++    }
++}
++
++
++void Theme::fitWindow( const std::string &rId, TopWindow &rWin, GenericLayout &rLayout, int x, int y )
++{
++    int width = rLayout.getWidth(), height = rLayout.getHeight();
++    SkinsRect work = OSFactory::instance( getIntf() )->getWorkAreaNear( x, y, width, height );
++    int fitW = std::max( std::min( width, work.getWidth() ), rLayout.getMinWidth() );
++    int fitH = std::max( std::min( height, work.getHeight() ), rLayout.getMinHeight() );
++    if( fitW != width || fitH != height )
++    {
++        m_windowManager.startResize( rLayout, WindowManager::kResizeSE );
++        m_windowManager.resize( rLayout, fitW, fitH );
++        m_windowManager.stopResize();
++    }
++    int left = std::max( work.getLeft(), std::min( x, work.getRight() - fitW ) );
++    int top = std::max( work.getTop(), std::min( y, work.getBottom() - fitH ) );
++    if( left != x || top != y )
++    {
++        msg_Dbg( getIntf(), "fitting window %s to the screen at %d,%d (%dx%d)",
++                 rId.c_str(), left, top, fitW, fitH );
++        m_windowManager.startMove( rWin );
++        m_windowManager.move( rWin, left, top );
++        m_windowManager.stopMove();
 +    }
 +}
 +
@@ -420,12 +424,15 @@ index 710047e..a410f87 100644
  void Theme::applyConfig()
  {
      msg_Dbg( getIntf(), "Apply saved configuration");
-@@ -79,6 +120,13 @@ void Theme::applyConfig()
+@@ -79,16 +124,31 @@ void Theme::applyConfig()
              m_windowManager.resize( *pLayout, width, height );
              m_windowManager.stopResize();
          }
++        // the layout's minimum size can be bigger than the saved size (an older skin saved it)
++        bool grown = pLayout->getWidth() > width || pLayout->getHeight() > height;
 +        // A window saved on a monitor that is no longer connected comes back to the main screen
-+        if( !OSFactory::instance( getIntf() )->isOnScreen( x, y, width, height ) )
++        bool lost = !OSFactory::instance( getIntf() )->isOnScreen( x, y, width, height );
++        if( lost )
 +        {
 +            SkinsRect workArea = OSFactory::instance( getIntf() )->getWorkArea();
 +            x = workArea.getLeft() + 40;
@@ -434,7 +441,13 @@ index 710047e..a410f87 100644
          // Move the window (which incidentally takes care of the anchoring)
          m_windowManager.startMove( *pWin );
          m_windowManager.move( *pWin, x, y );
-@@ -89,6 +137,8 @@ void Theme::applyConfig()
+         m_windowManager.stopMove();
++        // either way it may no longer fit where it was put, so keep its controls on screen
++        if( lost || grown )
++            fitWindow( "saved", *pWin, *pLayout, x, y );
+     }
+ 
+     for( it = m_saved.begin(); it != m_saved.end(); ++it )
      {
         if( (*it).visible )
              m_windowManager.show( *((*it).win) );
@@ -443,7 +456,7 @@ index 710047e..a410f87 100644
      }
  }
  
-@@ -98,7 +148,7 @@ int Theme::readConfig()
+@@ -98,7 +158,7 @@ int Theme::readConfig()
      msg_Dbg( getIntf(), "reading theme configuration");
  
      // Get config from vlcrc file
@@ -452,7 +465,7 @@ index 710047e..a410f87 100644
      if( !save || !*save )
      {
          free( save );
-@@ -134,7 +184,11 @@ int Theme::readConfig()
+@@ -134,7 +194,11 @@ int Theme::readConfig()
          layId = buf2.str();
          inStream >> sep;
  
@@ -465,7 +478,7 @@ index 710047e..a410f87 100644
          if( sep != ']' )
              goto invalid;
  
-@@ -154,6 +208,7 @@ int Theme::readConfig()
+@@ -154,6 +218,7 @@ int Theme::readConfig()
          save.width = width;
          save.height = height;
          save.visible = visible;
@@ -473,7 +486,7 @@ index 710047e..a410f87 100644
  
          m_saved.push_back( save );
  
-@@ -195,16 +250,28 @@ void Theme::saveConfig()
+@@ -195,16 +260,28 @@ void Theme::saveConfig()
              }
          }
  
@@ -507,19 +520,21 @@ index 710047e..a410f87 100644
  
  
 diff --git a/src/theme.hpp b/src/theme.hpp
-index f1c65f5..0cdc713 100644
+index f1c65f5..23d14c3 100644
 --- a/src/theme.hpp
 +++ b/src/theme.hpp
-@@ -57,6 +57,8 @@ public:
+@@ -57,6 +57,10 @@ public:
      int readConfig();
      void saveConfig();
      void applyConfig();
 +    /// Keep each window inside the work area of its monitor (first run, no saved geometry)
 +    void fitToScreen();
++    /// Shrink one window as far as its layout allows and move it inside its monitor's work area
++    void fitWindow( const std::string &rId, TopWindow &rWin, GenericLayout &rLayout, int x, int y );
  
      GenericBitmap *getBitmapById( const std::string &id ) const;
      GenericFont *getFontById( const std::string &id ) const;
-@@ -93,6 +95,7 @@ private:
+@@ -93,6 +97,7 @@ private:
          int width;
          int height;
          int visible;
@@ -704,7 +719,7 @@ index 62cd20a..37b5ac8 100644
      virtual void getMousePos( int &rXPos, int &rYPos ) const;
  
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..7ef846b 100644
+index f508b58..5475991 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
 @@ -25,14 +25,165 @@
@@ -874,7 +889,7 @@ index f508b58..7ef846b 100644
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +193,21 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +193,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
@@ -884,7 +899,6 @@ index f508b58..7ef846b 100644
 +             var_InheritBool( getIntf(), "qt-dark-palette" ) && !highContrast();
 +    if( m_dark )
 +    {
-+        s_darkMenus = true;
 +        s_pIntf = getIntf();
 +        m_hBackground = CreateSolidBrush( kBackground );
 +        MENUINFO menuInfo;
@@ -896,7 +910,7 @@ index f508b58..7ef846b 100644
  }
  
  
-@@ -49,17 +215,43 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +214,42 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -919,9 +933,11 @@ index f508b58..7ef846b 100644
      TrackPopupMenuEx( m_hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON
                                 | TPM_HORIZONTAL | TPM_NOANIMATION,
                        xPos, yPos, m_hWnd, NULL );
- }
- 
- 
++    // other menus on this thread (the taskbar's window menu) keep their own look
++    s_darkMenus = false;
++}
++
++
 +void Win32Popup::remeasure()
 +{
 +    // Windows keeps the item sizes it measured; touching each item makes it measure them again
@@ -934,13 +950,10 @@ index f508b58..7ef846b 100644
 +        if( GetMenuItemInfoW( m_hMenu, i, TRUE, &info ) )
 +            SetMenuItemInfoW( m_hMenu, i, TRUE, &info );
 +    }
-+}
-+
-+
- void Win32Popup::hide()
- {
-     SendMessage( m_hWnd, WM_CANCELMODE, 0, 0 );
-@@ -74,10 +266,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+ }
+ 
+ 
+@@ -74,10 +267,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
  //     menuItem.fType = MFT_STRING;
      menuItem.fMask = MIIM_ID | MIIM_STRING;
      menuItem.wID = pos;
@@ -965,7 +978,7 @@ index f508b58..7ef846b 100644
  }
  
  
-@@ -87,11 +291,101 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,11 +292,101 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
