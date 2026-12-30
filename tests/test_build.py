@@ -112,4 +112,4 @@ def test_vlt_has_theme_first(tmp_path):
     with tarfile.open(out, "r:gz") as tf:
         names = tf.getnames()
     assert names[0] == "theme.xml"
-    assert all(not n.startswith("/") and ".." not in n for n in names)
+    assert all("/" not in n and "\\" not in n and ".." not in n for n in names)  # VLC 4 can't unpack folders

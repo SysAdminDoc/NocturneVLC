@@ -49,10 +49,3 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: first confirm whether saved positions still update while the skin is in use. If they do, with "Continue playback" set to Always, reopening a half-watched file starts where it stopped.
   Complexity: L
 
-- [ ] P3: Try the skin in a VLC 4 nightly
-  Why: VLC 4 keeps skins2, and the installer already leaves the engine out for it, but nobody has checked how the skin looks there.
-  Evidence: skins2 commits on VLC's master branch (2026); jbkempf.com post for 3.0.24 (VLC 4.0 still in progress); `installer/Nocturne.iss` (`DetectEngine`).
-  Touches: `README.md` (Install section).
-  Acceptance: README says whether the skin works in VLC 4 nightlies, from a hidden-desktop capture of a current nightly.
-  Complexity: S
-

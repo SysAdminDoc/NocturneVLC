@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Skin files no longer hold folders. VLC 4's skin engine can't unpack folders (its own default skin fails the same way), so this clears one of the two unpacking bugs that keep Nocturne from loading there. README says where VLC 4 stands.
 - README: a Troubleshooting section (finding the engine's lines in Tools > Messages, programs started before Setup, a changed display scale, a pointer to the vlc-win10smtc media overlay plugin), and the note that Windows' file dialogs follow the Windows app mode.
 - View > Advanced Controls shows record, snapshot and next-frame buttons beside the speed controls, as in VLC's standard window. The record button lights up while recording, and the choice is kept across restarts. The window's smallest width grew from 760 to 980 pixels (at 100%) so these, the speed controls and the chapter buttons all fit.
 - Clicking the total time switches it to the time left, and the choice is kept across restarts. The engine stores skin options like this one in a new `nocturne-options` setting, with `option.<name>` and `option.toggle(<name>)` for skins. VLC's own skin engine keeps showing the total time.

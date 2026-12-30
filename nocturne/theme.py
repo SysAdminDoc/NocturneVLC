@@ -92,7 +92,7 @@ class Build:
         small = {k: v for k, v in self._images.items() if v.width <= sheet_w // 2 and v.height <= 512}
         for bid, img in self._images.items():
             if bid not in small:
-                path = f"img/{bid}.png"
+                path = f"{bid}.png"
                 self._save(path, img)
                 self._bitmaps.append(el("Bitmap", {"id": bid, "file": path, "alphacolor": TRANSPARENT}, indent=1))
         order = sorted(small, key=lambda k: (-small[k].height, -small[k].width, k))
@@ -120,7 +120,7 @@ class Build:
                 sheet.paste(small[bid], (x0, y0))
                 subs.append(el("SubBitmap", {"id": bid, "x": x0, "y": y0, "width": small[bid].width,
                                              "height": small[bid].height}, indent=2))
-            path = f"img/sheet{n}.png"
+            path = f"sheet{n}.png"
             self._save(path, sheet)
             self._bitmaps.append(el("Bitmap", {"id": f"sheet{n}", "file": path, "alphacolor": TRANSPARENT},
                                     subs, indent=1))
@@ -147,17 +147,17 @@ class Build:
         self.sz_time = P(12)
         self.sz_row = P(13)
         self.sz_stage = P(19)
-        self._font("f_title", "fonts/Inter-Medium.ttf", src(UI_MEDIUM), self.sz_title)
-        self._font("f_stage", "fonts/Inter-SemiBold.ttf", src(UI_SEMI), self.sz_stage)
+        self._font("f_title", "Inter-Medium.ttf", src(UI_MEDIUM), self.sz_title)
+        self._font("f_stage", "Inter-SemiBold.ttf", src(UI_SEMI), self.sz_stage)
         time_bytes = F.time_font(UI_MEDIUM)
-        self._font("f_time", "fonts/NocturneTime-Medium.ttf", time_bytes, self.sz_time)
-        self._font("f_time_big", "fonts/NocturneTime-Medium.ttf", time_bytes, P(13))
+        self._font("f_time", "NocturneTime-Medium.ttf", time_bytes, self.sz_time)
+        self._font("f_time_big", "NocturneTime-Medium.ttf", time_bytes, P(13))
         # "--:--" before anything plays: Inter's own spacing, since the tabular copy spaces dashes out
-        self._font("f_time_ph", "fonts/Inter-Medium.ttf", src(UI_MEDIUM), self.sz_time)
+        self._font("f_time_ph", "Inter-Medium.ttf", src(UI_MEDIUM), self.sz_time)
         row_bytes, asc, desc = F.row_font(UI, self.sz_row, self.ROW)
         got = F.metrics_px(row_bytes, self.sz_row)
         assert got == (asc, desc), (got, asc, desc)
-        self._font("f_row", "fonts/NocturneRow-Regular.ttf", row_bytes, self.sz_row)
+        self._font("f_row", "NocturneRow-Regular.ttf", row_bytes, self.sz_row)
         self.asc = {
             "f_title": F.metrics_px(src(UI_MEDIUM), self.sz_title)[0],
             "f_time": F.metrics_px(time_bytes, self.sz_time)[0],
@@ -954,12 +954,16 @@ def check_ids(xml: str) -> None:
 
 
 def build(scale: float) -> dict[str, bytes]:
-    """Returns every file of the skin, theme.xml included, keyed by path inside the .vlt."""
+    """Returns every file of the skin, theme.xml included, keyed by path inside the .vlt.
+
+    The paths have no folders. VLC 4's skins2 joins member names onto its backslash temp path with "/" and
+    vlc_mkdir_parent splits on backslashes only, so when a folder's entry comes first (VLC 4 lists folders first)
+    the temp folder itself is never made and the .vlt fails to load, VLC's own default.vlt included."""
     b = Build(scale)
     xml = b.theme_xml()  # draws bitmaps as a side effect, so it runs before files are collected
     files = dict(b.files)
     files["theme.xml"] = xml.encode("utf-8")
     # the bundled fonts and the drawn icons travel with their licenses (SIL OFL 1.1, ISC)
-    files["licenses/Inter-OFL.txt"] = (PKG / "fonts" / "OFL.txt").read_bytes()
-    files["licenses/Lucide-LICENSE.txt"] = (PKG / "icons" / "LICENSE").read_bytes()
+    files["Inter-OFL.txt"] = (PKG / "fonts" / "OFL.txt").read_bytes()
+    files["Lucide-LICENSE.txt"] = (PKG / "icons" / "LICENSE").read_bytes()
     return files

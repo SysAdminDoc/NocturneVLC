@@ -78,6 +78,15 @@ Items that need something from outside the code: a release that hasn't happened,
   Blocked: this PC has one monitor, and the controller only shows on a real mouse move, which the hidden desktop can't give.
   Recommendation: run the check the next time a second monitor is plugged in (one minute by hand); fallback is leaving the fix in, since it only runs when the fullscreen flag is on after a skin change.
 
+- [ ] P3: Report VLC 4's skin unpacking bug upstream
+  Why: VLC 4 nightlies (checked 2026-12-30, build 0299ae9a) can't load any .vlt that holds a folder, VLC's own default.vlt included ("failed to create directory tree for ...\vlt2/default/subX/about.png"). `ThemeLoader::unarchive` joins member names onto the backslash temp path with "/", and `vlc_mkdir_parent` (src/misc/filesystem.c) splits on backslashes only, so when the folder entry comes first the temp folder itself is never made. A .vlt with no folders stalls instead: VLC 4 runs with no window and no log for minutes (about 8 seconds of CPU in the first 40), even for a .vlt holding only an 80 KB theme.xml, gzip or plain tar, while the same theme.xml unpacked opens at once. VLC 4 also opens video in a separate window under skins2.
+  Evidence: `modules/gui/skins2/src/theme_loader.cpp` (`unarchive`, `makedir`, the 1 KB `vlc_stream_Read` loop over each member's own archive stream) and `src/misc/filesystem.c` (`vlc_mkdir_parent`) on VLC master; hidden-desktop logs from the 2026-12-30 nightly. A stack of the stall needs the nightly's 560 MB debug archive and a DWARF-aware debugger (lldb), since cdb can't read the symbols.
+  Touches: an issue on code.videolan.org/videolan/vlc.
+  Acceptance: an upstream issue with the log lines, the code locations, the one-line fix for the folder case (create the temp folder before the loop, or join with the native separator) and the stall repro.
+  Complexity: S
+  Blocked: filing on VideoLAN's GitLab is public writing under the maintainer's name and needs his account there.
+  Recommendation: file it, since it breaks VLC 4's own default skin and the fix is one line; fallback is waiting for VLC 4 to catch it before release, while Nocturne's flat .vlt already steps around it.
+
 - [ ] P3: Offer the work-area maximize to VLC 3.0.x
   Why: VLC's master branch fixed skins2 maximize in commit 17aa8336, but 3.0.x still covers the taskbar. The engine now uses the same `getWorkArea(const GenericWindow&)` name, so its maximize hunk is a small backport.
   Evidence: VLC issue #30199; merge request 10536; `engine/nocturne-engine.patch` (`src/os_factory.hpp`, `src/window_manager.cpp`, `win32/win32_factory.*`).

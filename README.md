@@ -51,6 +51,8 @@ Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin en
 
 It turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. The engine draws the skin's Media, Tools and View menus to match. Windows' own file dialogs follow the Windows app mode (Settings > Personalization > Colors), so they're dark only when that's set to Dark. With a Windows contrast theme on, the skin's menus switch to the theme's colors, but the window itself stays dark, so VLC's Native style (Tools > Preferences) is the better fit there.
 
+VLC 4 can't run the skin yet. In its nightly builds (checked December 30, 2026) the skin engine fails to unpack skin files with folders, VLC's own default skin included, and never finishes unpacking ones without folders, Nocturne's included. Unpacked by hand and opened as `theme.xml`, Nocturne draws and its controls work, but the video plays in a window of its own.
+
 To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
 ## Going back
