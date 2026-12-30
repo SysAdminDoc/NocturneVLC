@@ -69,15 +69,6 @@ Items that need something from outside the code: a release that hasn't happened,
   Blocked: uploading to VLC Addons needs the maintainer's account there and a yes to publishing.
   Recommendation: upload the five .vlt files to VLC Addons now (they work without the engine) and hold the awesome-vlc entry until the installer is signed.
 
-- [ ] P3: Check the fullscreen controls after a skin change on a second monitor
-  Why: a skin changed while a video plays fullscreen on a second monitor gave the new theme a controller placed for the primary screen. Since 2026-12-30 the engine moves the controller over the fullscreen video in `VoutManager::restoreVoutConfig` (log line "fullscreen controller moved over the video after a skin change"), but that has only been built, not seen.
-  Evidence: `src/skin_parser.cpp` 1044-1058 (initial position from the primary screen); `src/vout_manager.cpp` (`restoreVoutConfig`, and the `moveTo` on fullscreen entry); `engine/nocturne-engine.patch`.
-  Touches: nothing, unless the check fails.
-  Acceptance: switch between two Nocturne sizes while fullscreen on a secondary monitor, move the mouse, and the controls show on that monitor.
-  Complexity: S
-  Blocked: this PC has one monitor, and the controller only shows on a real mouse move, which the hidden desktop can't give.
-  Recommendation: run the check the next time a second monitor is plugged in (one minute by hand); fallback is leaving the fix in, since it only runs when the fullscreen flag is on after a skin change.
-
 - [ ] P3: Report VLC 4's skin unpacking bug upstream
   Why: VLC 4 nightlies (checked 2026-12-30, build 0299ae9a) can't load any .vlt that holds a folder, VLC's own default.vlt included ("failed to create directory tree for ...\vlt2/default/subX/about.png"). `ThemeLoader::unarchive` joins member names onto the backslash temp path with "/", and `vlc_mkdir_parent` (src/misc/filesystem.c) splits on backslashes only, so when the folder entry comes first the temp folder itself is never made. A .vlt with no folders stalls instead: VLC 4 runs with no window and no log for minutes (about 8 seconds of CPU in the first 40), even for a .vlt holding only an 80 KB theme.xml, gzip or plain tar, while the same theme.xml unpacked opens at once. VLC 4 also opens video in a separate window under skins2.
   Evidence: `modules/gui/skins2/src/theme_loader.cpp` (`unarchive`, `makedir`, the 1 KB `vlc_stream_Read` loop over each member's own archive stream) and `src/misc/filesystem.c` (`vlc_mkdir_parent`) on VLC master; hidden-desktop logs from the 2026-12-30 nightly. A stack of the stall needs the nightly's 560 MB debug archive and a DWARF-aware debugger (lldb), since cdb can't read the symbols.

@@ -10,6 +10,8 @@ The private desktop keeps the app off the user's screen. Optional environment va
                           window (coordinates are window pixels):
                             click:x,y   move:x,y   wait:seconds   snap:name
                             rect   (prints the biggest window's screen rectangle)
+                            window:x,y   (later steps go to the top window holding screen point x,y
+                                          instead of the biggest, for when a fullscreen video is bigger)
                             down:x,y   drag:dx,dy   up   (a left-button drag; drag offsets are screen
                                                        pixels from the down point, so they still land
                                                        right while the window moves under the pointer)
@@ -22,6 +24,10 @@ The private desktop keeps the app off the user's screen. Optional environment va
                                             key: names work as the last part)
                             wheel:x,y,up|down   (a wheel notch to the deepest window under the point,
                                                  the way Windows routes it to the window under the pointer)
+                            dialog:Title|text   (waits for a window whose title holds Title, puts text in
+                                                 its first text box and clicks its default button; a file
+                                                 dialog's name box and Open)
+                          A step that finds no window ends the steps; the app and desktop are still closed.
                           A negative x or y in click, move and down counts from the right or bottom edge.
 """
 import ctypes, os, sys, time, uuid
@@ -143,8 +149,25 @@ def rect(hwnd):
     return r.left, r.top, r.right - r.left, r.bottom - r.top
 
 
+class StepFailed(Exception):
+    pass
+
+
+pinned = None  # a screen point set by the window: step
+
+
 def biggest():
-    return max(windows(), key=lambda h: rect(h)[2] * rect(h)[3])
+    found = windows()
+    if not found:
+        raise StepFailed('no window to send the step to')
+    if pinned:
+        px, py = pinned
+        for hwnd in found:  # z-order, top first
+            x, y, w, h = rect(hwnd)
+            if x <= px < x + w and y <= py < y + h:
+                return hwnd
+        raise StepFailed(f'no window at {px},{py}')
+    return max(found, key=lambda h: rect(h)[2] * rect(h)[3])
 
 
 def snap(tag):
@@ -205,11 +228,30 @@ def client_lparam(hwnd, sx, sy):
     return ((sy - top) << 16) | ((sx - left) & 0xFFFF)
 
 
-drag = None  # (hwnd, screen x, screen y) of the button-down point
-last_drag = None  # screen point of the latest drag step
-for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').split(';'))):
+user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPCWSTR]
+user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetDlgItem.restype = wintypes.HWND
+
+
+def titled(part, timeout=5.0):
+    """The visible top-level window whose title holds part, waiting for it to open."""
+    end = time.time() + timeout
+    while True:
+        for hwnd in windows():
+            t = ctypes.create_unicode_buffer(256); user32.GetWindowTextW(hwnd, t, 256)
+            if part in t.value:
+                return hwnd
+        if time.time() > end:
+            raise StepFailed(f'no window titled like {part!r}')
+        time.sleep(0.1)
+
+
+def run_step(step):
+    global drag, last_drag, pinned
     kind, _, arg = step.partition(':')
-    if kind == 'wait':
+    if kind == 'window':
+        pinned = tuple(int(v) for v in arg.split(','))
+    elif kind == 'wait':
         time.sleep(float(arg))
     elif kind == 'snap':
         snap(arg + '_')
@@ -266,13 +308,13 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
 
         user32.EnumChildWindows(biggest(), WNDENUMPROC(child), 0)
         if not hits:
-            sys.exit(f'no visible button {arg!r}')
+            raise StepFailed(f'no visible button {arg!r}')
         user32.PostMessageW(hits[0], 0x00F5, 0, 0)  # BM_CLICK
         time.sleep(1.0)
     elif kind == 'key':
         vk = KEYS.get(arg.lower())
         if vk is None:
-            sys.exit(f'unknown key {arg!r} (known: {", ".join(KEYS)})')
+            raise StepFailed(f'unknown key {arg!r} (known: {", ".join(KEYS)})')
         hwnd = biggest()
         user32.PostMessageW(hwnd, 0x0100, vk, 1)  # WM_KEYDOWN
         time.sleep(0.05)
@@ -282,12 +324,12 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         *mods, key = arg.lower().split('+')
         vk = KEYS.get(key) or (ord(key.upper()) if len(key) == 1 and key.isalnum() else None)
         if vk is None or not mods or any(m not in MODIFIERS for m in mods):
-            sys.exit(f'bad chord {arg!r} (modifiers: {", ".join(MODIFIERS)}; key: a letter, digit or key: name)')
+            raise StepFailed(f'bad chord {arg!r} (modifiers: {", ".join(MODIFIERS)}; key: a letter, digit or key: name)')
         hwnd = biggest()
         target = user32.GetWindowThreadProcessId(hwnd, None)
         me = kernel32.GetCurrentThreadId()
         if not user32.AttachThreadInput(me, target, True):  # the shared input state is what GetKeyState reads
-            sys.exit(f'AttachThreadInput failed {ctypes.get_last_error()}')
+            raise StepFailed(f'AttachThreadInput failed {ctypes.get_last_error()}')
         state = (ctypes.c_ubyte * 256)(); user32.GetKeyboardState(state)
         saved = bytes(state)
         for m in mods:
@@ -302,6 +344,27 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         user32.SetKeyboardState((ctypes.c_ubyte * 256).from_buffer_copy(saved))
         user32.AttachThreadInput(me, target, False)
         time.sleep(0.6)
+    elif kind == 'dialog':
+        part, sep, text = arg.partition('|')
+        if not sep:
+            raise StepFailed(f'dialog step needs "Title|text", got {arg!r}')
+        dlg = titled(part)
+        edits = []
+
+        def edit(hwnd, _):
+            cls = ctypes.create_unicode_buffer(64); user32.GetClassNameW(hwnd, cls, 64)
+            if cls.value == 'Edit' and user32.IsWindowVisible(hwnd):
+                edits.append(hwnd)
+            return True
+
+        user32.EnumChildWindows(dlg, WNDENUMPROC(edit), 0)
+        ok = user32.GetDlgItem(dlg, 1)  # IDOK, a file dialog's Open button
+        if not edits or not ok:
+            raise StepFailed(f'{part!r} has no text box or default button')
+        user32.SendMessageW(edits[0], 0x000C, 0, text)  # WM_SETTEXT
+        time.sleep(0.3)
+        user32.PostMessageW(ok, 0x00F5, 0, 0)  # BM_CLICK
+        time.sleep(1.0)
     elif kind in ('click', 'move'):
         hwnd = biggest()
         px, py = window_point(hwnd, arg)
@@ -315,15 +378,24 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         time.sleep(0.6)
     print('step', step)
 
-kernel32.TerminateProcess(pi.hProcess, 0)
-kernel32.WaitForSingleObject(pi.hProcess, 10000)
-kernel32.CloseHandle(pi.hProcess); kernel32.CloseHandle(pi.hThread)
-kernel32.OpenProcess.restype = wintypes.HANDLE
-for pid in seen_pids - {pi.dwProcessId}:
-    h = kernel32.OpenProcess(0x0001 | 0x00100000, False, pid)  # PROCESS_TERMINATE | SYNCHRONIZE
-    if h:
-        kernel32.TerminateProcess(h, 0); kernel32.WaitForSingleObject(h, 10000); kernel32.CloseHandle(h)
-user32.CloseDesktop.argtypes = [wintypes.HANDLE]
-time.sleep(0.5)
-user32.SetThreadDesktop(home_desk)
-print('closed desktop', bool(user32.CloseDesktop(hdesk)))
+
+drag = None  # (hwnd, screen x, screen y) of the button-down point
+last_drag = None  # screen point of the latest drag step
+try:
+    for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').split(';'))):
+        run_step(step)
+except StepFailed as e:
+    print('step failed:', e)  # the rest of the steps are skipped, the cleanup below still runs
+finally:
+    kernel32.TerminateProcess(pi.hProcess, 0)
+    kernel32.WaitForSingleObject(pi.hProcess, 10000)
+    kernel32.CloseHandle(pi.hProcess); kernel32.CloseHandle(pi.hThread)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    for pid in seen_pids - {pi.dwProcessId}:
+        h = kernel32.OpenProcess(0x0001 | 0x00100000, False, pid)  # PROCESS_TERMINATE | SYNCHRONIZE
+        if h:
+            kernel32.TerminateProcess(h, 0); kernel32.WaitForSingleObject(h, 10000); kernel32.CloseHandle(h)
+    user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+    time.sleep(0.5)
+    user32.SetThreadDesktop(home_desk)
+    print('closed desktop', bool(user32.CloseDesktop(hdesk)))

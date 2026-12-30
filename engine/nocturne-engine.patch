@@ -679,10 +679,10 @@ index f1c65f5..23d14c3 100644
  
      /// Store the bitmaps by ID
 diff --git a/src/vout_manager.cpp b/src/vout_manager.cpp
-index e555e5e..205fe03 100644
+index e555e5e..cf6e424 100644
 --- a/src/vout_manager.cpp
 +++ b/src/vout_manager.cpp
-@@ -132,6 +132,16 @@ void VoutManager::restoreVoutConfig( bool b_success )
+@@ -132,6 +132,18 @@ void VoutManager::restoreVoutConfig( bool b_success )
              it->pCtrlVideo = pCtrlVideo;
          }
      }
@@ -694,7 +694,9 @@ index e555e5e..205fe03 100644
 +    {
 +        m_pFscWindow->moveTo( m_pVoutMainWindow->getLeft(), m_pVoutMainWindow->getTop(),
 +                              m_pVoutMainWindow->getWidth(), m_pVoutMainWindow->getHeight() );
-+        msg_Dbg( getIntf(), "fullscreen controller moved over the video after a skin change" );
++        msg_Dbg( getIntf(), "fullscreen controller moved to %i,%i over the video at %i,%i %ix%i after a skin change",
++                 m_pFscWindow->getLeft(), m_pFscWindow->getTop(), m_pVoutMainWindow->getLeft(),
++                 m_pVoutMainWindow->getTop(), m_pVoutMainWindow->getWidth(), m_pVoutMainWindow->getHeight() );
 +    }
  }
  
