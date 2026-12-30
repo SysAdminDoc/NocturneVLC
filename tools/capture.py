@@ -16,6 +16,10 @@ The private desktop keeps the app off the user's screen. Optional environment va
                             button:Caption   (clicks the child button with that text, & ignored)
                             key:name   (esc, enter, tab or an arrow, posted to the biggest window; an open
                                         menu takes it from there)
+                            chord:ctrl+o   (a key with ctrl, shift or alt held: the modifiers go into the
+                                            window thread's key state, which GetKeyState reads, while the
+                                            key is posted to the biggest window; letters, digits and the
+                                            key: names work as the last part)
                             wheel:x,y,up|down   (a wheel notch to the deepest window under the point,
                                                  the way Windows routes it to the window under the pointer)
                           A negative x or y in click, move and down counts from the right or bottom edge.
@@ -45,6 +49,9 @@ hdesk = user32.CreateDesktopW(name, None, None, 0, GENERIC_ALL, None)
 if not hdesk:
     sys.exit(f'CreateDesktop failed {ctypes.get_last_error()}')
 user32.SetThreadDesktop.argtypes = [wintypes.HANDLE]
+user32.GetThreadDesktop.argtypes = [wintypes.DWORD]
+user32.GetThreadDesktop.restype = wintypes.HANDLE
+home_desk = user32.GetThreadDesktop(kernel32.GetCurrentThreadId())  # CloseDesktop refuses a desktop a thread is on
 if not user32.SetThreadDesktop(hdesk):
     sys.exit(f'SetThreadDesktop failed {ctypes.get_last_error()}')
 
@@ -180,6 +187,10 @@ snap('')
 
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
 KEYS = {'esc': 0x1B, 'enter': 0x0D, 'tab': 0x09, 'up': 0x26, 'down': 0x28, 'left': 0x25, 'right': 0x27}
+MODIFIERS = {'ctrl': (0x11, 0xA2), 'shift': (0x10, 0xA0), 'alt': (0x12, 0xA4)}  # generic and left virtual keys
+user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+user32.GetKeyboardState.argtypes = [ctypes.c_void_p]
+user32.SetKeyboardState.argtypes = [ctypes.c_void_p]
 
 
 def window_point(hwnd, arg):
@@ -267,6 +278,30 @@ for step in filter(None, (s.strip() for s in os.environ.get('DESK_STEPS', '').sp
         time.sleep(0.05)
         user32.PostMessageW(hwnd, 0x0101, vk, 0xC0000001)  # WM_KEYUP
         time.sleep(0.6)
+    elif kind == 'chord':
+        *mods, key = arg.lower().split('+')
+        vk = KEYS.get(key) or (ord(key.upper()) if len(key) == 1 and key.isalnum() else None)
+        if vk is None or not mods or any(m not in MODIFIERS for m in mods):
+            sys.exit(f'bad chord {arg!r} (modifiers: {", ".join(MODIFIERS)}; key: a letter, digit or key: name)')
+        hwnd = biggest()
+        target = user32.GetWindowThreadProcessId(hwnd, None)
+        me = kernel32.GetCurrentThreadId()
+        if not user32.AttachThreadInput(me, target, True):  # the shared input state is what GetKeyState reads
+            sys.exit(f'AttachThreadInput failed {ctypes.get_last_error()}')
+        state = (ctypes.c_ubyte * 256)(); user32.GetKeyboardState(state)
+        saved = bytes(state)
+        for m in mods:
+            for code in MODIFIERS[m]:
+                state[code] = 0x80
+        user32.SetKeyboardState(state)
+        down, up = (0x0104, 0x0105) if 'alt' in mods else (0x0100, 0x0101)  # WM_SYS* when alt is held
+        user32.PostMessageW(hwnd, down, vk, 1)
+        time.sleep(0.4)  # the window thread reads the key state when it handles the message
+        user32.PostMessageW(hwnd, up, vk, 0xC0000001)
+        time.sleep(0.4)
+        user32.SetKeyboardState((ctypes.c_ubyte * 256).from_buffer_copy(saved))
+        user32.AttachThreadInput(me, target, False)
+        time.sleep(0.6)
     elif kind in ('click', 'move'):
         hwnd = biggest()
         px, py = window_point(hwnd, arg)
@@ -290,4 +325,5 @@ for pid in seen_pids - {pi.dwProcessId}:
         kernel32.TerminateProcess(h, 0); kernel32.WaitForSingleObject(h, 10000); kernel32.CloseHandle(h)
 user32.CloseDesktop.argtypes = [wintypes.HANDLE]
 time.sleep(0.5)
+user32.SetThreadDesktop(home_desk)
 print('closed desktop', bool(user32.CloseDesktop(hdesk)))

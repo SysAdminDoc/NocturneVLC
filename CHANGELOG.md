@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The hidden-desktop capture tool can press key chords like Ctrl+O, and it closes its private desktop when it's done.
+
 ## v0.0.4 - 2026-12-30
 
 - Tools opens VLC's real Effects and Filters window and the Bookmarks window. It used to open VLC's whole right-click menu, which is still there as Full VLC Menu.

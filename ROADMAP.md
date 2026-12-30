@@ -48,13 +48,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: with a chaptered MKV or a DVD, previous and next chapter buttons appear in the control row and jump chapters; with a plain file they're hidden.
   Complexity: S
 
-- [ ] P2: Check VLC's own keyboard accelerators under the engine
-  Why: users of skins say shortcuts like Ctrl+P stop working. skins2 hands keys to VLC's Qt side, which only matches accelerators found on its popup menu, so some may fail. Recommend: fix whatever fails, because these are VLC's existing accelerators and the skin's promise is VLC's standard behavior, so nothing new gets added.
-  Evidence: VideoLAN forum t=167746 (2026-09-06) and t=151391 ("standard shortcuts or keys do not work"); skins2 `src/top_window.cpp:198-210` and Qt `dialogs_provider.cpp:853-881` (`sendKey`).
-  Touches: `tools/capture.py` (a step for Ctrl key chords), `engine/nocturne-engine.patch` (`src/top_window.cpp`) if a fix is needed.
-  Acceptance: a hidden-desktop run shows Ctrl+O opening Open File, Ctrl+P opening Preferences and Ctrl+E opening Effects and Filters with the engine loaded, or each failing one is fixed and then passes. Left and Right jump the same distance as in VLC's standard window (forum t=167420 says they jump further under skins).
-  Complexity: M
-
 - [ ] P2: Pin and back up the engine toolchain
   Why: MSYS2 has started dropping MINGW64 packages, and the engine needs an msvcrt toolchain to match VLC's libvlccore, so a future `pacman -Syu` can leave the engine unbuildable.
   Evidence: msys2.org news (2026-10-24: "we've recently begun dropping MINGW64 builds from leaf packages"); `tools/build_engine.py` (`msys_root`, `check_dll`).
