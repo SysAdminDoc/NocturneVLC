@@ -113,6 +113,155 @@ index 1a65c04..ce6cebd 100644
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
+diff --git a/src/ft2_font.cpp b/src/ft2_font.cpp
+index 2105be8..f5634b7 100644
+--- a/src/ft2_font.cpp
++++ b/src/ft2_font.cpp
+@@ -33,6 +33,11 @@
+ #endif
+ 
+ #include <new>
++#include <utility>
++
++#ifdef _WIN32
++# include <windows.h>
++#endif
+ 
+ 
+ FT2Font::FT2Font( intf_thread_t *pIntf, const std::string &rName, int size ):
+@@ -47,6 +52,8 @@ FT2Font::~FT2Font()
+     GlyphMap_t::iterator iter;
+     for( iter = m_glyphCache.begin(); iter != m_glyphCache.end(); ++iter )
+         FT_Done_Glyph( (*iter).second.m_glyph );
++    for( size_t i = 0; i < m_fallbackFaces.size(); i++ )
++        if( m_fallbackFaces[i] ) FT_Done_Face( m_fallbackFaces[i] );
+     if( m_face ) FT_Done_Face( m_face );
+     if( m_lib )  FT_Done_FreeType( m_lib );
+     delete[] m_buffer;
+@@ -303,15 +310,93 @@ FT2Font::Glyph_t &FT2Font::getGlyph( uint32_t code ) const
+         // Add a new glyph in the cache
+         Glyph_t &glyph = m_glyphCache[code];
+ 
+-        // Load and render the glyph
+-        glyph.m_index = FT_Get_Char_Index( m_face, code );
+-        FT_Load_Glyph( m_face, glyph.m_index, FT_LOAD_DEFAULT );
+-        FT_Get_Glyph( m_face->glyph, &glyph.m_glyph );
++        // Load and render the glyph, from a Windows font when the skin's font has none (a
++        // borrowed glyph keeps m_index 0, so it isn't kerned against the skin font's glyphs)
++        FT_Face face = m_face;
++        FT_UInt index = FT_Get_Char_Index( m_face, code );
++        glyph.m_index = index;
++        if( !index && code > 0x20 && ( code < 0x7F || code > 0x9F ) )
++        {
++            FT_Face fallback = fallbackFace( code, &index );
++            if( fallback )
++                face = fallback;
++        }
++        FT_Load_Glyph( face, index, FT_LOAD_DEFAULT );
++        FT_Get_Glyph( face->glyph, &glyph.m_glyph );
+         FT_Glyph_Get_CBox( glyph.m_glyph, ft_glyph_bbox_pixels,
+                            &glyph.m_size );
+-        glyph.m_advance = m_face->glyph->advance.x >> 6;
++        glyph.m_advance = face->glyph->advance.x >> 6;
+         FT_Glyph_To_Bitmap( &glyph.m_glyph, ft_render_mode_normal, NULL, 1 );
+         return glyph;
+     }
+ }
+ 
++
++
++FT_Face FT2Font::fallbackFace( uint32_t code, FT_UInt *pIndex ) const
++{
++#ifdef _WIN32
++    if( m_fallbackPaths.empty() )
++    {
++        char dir[MAX_PATH];
++        UINT n = GetWindowsDirectoryA( dir, MAX_PATH );
++        if( n == 0 || n >= MAX_PATH )
++            return NULL;
++        // Chinese, Japanese and Korean share code points, so the font for the Windows display
++        // language goes first
++        const char *cjk[4] = { "msyh.ttc", "msjh.ttc", "YuGothM.ttc", "malgun.ttf" };
++        LANGID lang = GetUserDefaultUILanguage();
++        switch( PRIMARYLANGID( lang ) )
++        {
++        case LANG_JAPANESE:
++            std::swap( cjk[0], cjk[2] );
++            break;
++        case LANG_KOREAN:
++            std::swap( cjk[0], cjk[3] );
++            break;
++        case LANG_CHINESE:
++            if( SUBLANGID( lang ) != SUBLANG_CHINESE_SIMPLIFIED &&
++                SUBLANGID( lang ) != SUBLANG_CHINESE_SINGAPORE )
++                std::swap( cjk[0], cjk[1] );
++            break;
++        }
++        const char *names[] = { "segoeui.ttf", cjk[0], cjk[1], cjk[2], cjk[3], "Nirmala.ttc",
++                                "Nirmala.ttf", "LeelawUI.ttf", "ebrima.ttf", "mmrtext.ttf",
++                                "himalaya.ttf", "seguisym.ttf" };
++        for( size_t i = 0; i < sizeof( names ) / sizeof( names[0] ); i++ )
++            m_fallbackPaths.push_back( std::string( dir ) + "\\Fonts\\" + names[i] );
++    }
++    for( size_t i = 0; i < m_fallbackPaths.size(); i++ )
++    {
++        // opened one at a time, only as far down the list as a character needs
++        if( i == m_fallbackFaces.size() )
++        {
++            FT_Face face = NULL;
++            if( FT_New_Face( m_lib, m_fallbackPaths[i].c_str(), 0, &face ) )
++                face = NULL;
++            else if( FT_Select_Charmap( face, ft_encoding_unicode ) ||
++                     FT_Set_Pixel_Sizes( face, 0, m_size ) )
++            {
++                FT_Done_Face( face );
++                face = NULL;
++            }
++            else
++                msg_Dbg( getIntf(), "fallback font %s", m_fallbackPaths[i].c_str() );
++            m_fallbackFaces.push_back( face );
++        }
++        if( m_fallbackFaces[i] )
++        {
++            FT_UInt index = FT_Get_Char_Index( m_fallbackFaces[i], code );
++            if( index )
++            {
++                *pIndex = index;
++                return m_fallbackFaces[i];
++            }
++        }
++    }
++#else
++    (void)code;
++    (void)pIndex;
++#endif
++    return NULL;
++}
+diff --git a/src/ft2_font.hpp b/src/ft2_font.hpp
+index 4b0b286..c7bb413 100644
+--- a/src/ft2_font.hpp
++++ b/src/ft2_font.hpp
+@@ -30,6 +30,7 @@
+ #include FT_GLYPH_H
+ #include <string>
+ #include <map>
++#include <vector>
+ 
+ #include "generic_font.hpp"
+ 
+@@ -78,6 +79,12 @@ private:
+     int m_height, m_ascender, m_descender;
+     /// Glyph cache
+     mutable GlyphMap_t m_glyphCache;
++    /// Fonts to borrow glyphs from, and the faces opened so far (NULL when one didn't open)
++    mutable std::vector<std::string> m_fallbackPaths;
++    mutable std::vector<FT_Face> m_fallbackFaces;
++
++    /// A face that has a glyph for code, with its index, or NULL
++    FT_Face fallbackFace( uint32_t code, FT_UInt *pIndex ) const;
+ 
+     /// Get the glyph corresponding to the given code
+     Glyph_t &getGlyph( uint32_t code ) const;
 diff --git a/src/os_factory.hpp b/src/os_factory.hpp
 index 3aff7ba..3c2bfad 100644
 --- a/src/os_factory.hpp
