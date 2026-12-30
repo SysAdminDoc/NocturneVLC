@@ -255,7 +255,10 @@ def check_dll(dll: Path, root: Path) -> None:
 
 def collect_licenses(vlc: Path, freetype_tar: Path, root: Path) -> None:
     dest = OUT / "licenses"
-    dest.mkdir(parents=True, exist_ok=True)
+    # the installer packs every file here, so one left by an older build would ship again
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
     shares = root / "mingw64" / "share" / "licenses"
     shutil.copyfile(vlc / "COPYING", dest / "Nocturne-engine-GPL-2.0.txt")
     # FreeType is dual-licensed; the engine is GPL 2, so it takes FreeType's GPL 2 option (the FTL isn't
