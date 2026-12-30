@@ -324,6 +324,52 @@ index ede1f87..d0a8f36 100644
      /// Raise all the registered windows
      void raiseAll() const;
  
+diff --git a/vars/time.cpp b/vars/time.cpp
+index 8ca8c4a..2293d7e 100644
+--- a/vars/time.cpp
++++ b/vars/time.cpp
+@@ -42,6 +42,27 @@ void StreamTime::set( float percentage, bool updateVLC )
+ }
+ 
+ 
++float StreamTime::getStep() const
++{
++    // 5% of a two-hour film is six minutes. Like VLC's own seek bar (qt/util/input_slider.cpp), a
++    // wheel notch jumps the "short jump" (10 seconds unless changed), reversed when the horizontal
++    // wheel mode says so; a stream with no known length keeps the 5% step
++    input_thread_t *p_input = getIntf()->p_sys->p_input;
++    vlc_tick_t length = p_input ? var_GetInteger( p_input, "length" ) : 0;
++    if( length <= 0 )
++        return VarPercent::getStep();
++    int64_t jump = var_InheritInteger( getIntf(), "short-jump-size" );
++    if( jump <= 0 )
++        jump = 10;
++    float step = (float)( (double)jump * CLOCK_FREQ / length );
++    if( step > 1.f )
++        step = 1.f;
++    if( var_InheritInteger( getIntf(), "hotkeys-x-wheel-mode" ) == 3 )
++        step = -step;
++    return step;
++}
++
++
+ std::string StreamTime::getAsStringPercent() const
+ {
+     int value = (int)(100. * get());
+diff --git a/vars/time.hpp b/vars/time.hpp
+index 7a85703..bf15a98 100644
+--- a/vars/time.hpp
++++ b/vars/time.hpp
+@@ -39,6 +39,9 @@ public:
+ 
+     virtual void set( float percentage ) { set( percentage, true ); }
+ 
++    /// One wheel notch: VLC's short jump (10 seconds by default) of the current input
++    virtual float getStep() const;
++
+     /// Return a string containing a value from 0 to 100
+     virtual std::string getAsStringPercent() const;
+     /// Return the current time formatted as a time display (h:mm:ss)
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
 index a144d62..e20e77a 100644
 --- a/win32/win32_factory.cpp
