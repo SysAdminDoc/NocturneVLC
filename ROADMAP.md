@@ -63,13 +63,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: first confirm whether saved positions still update while the skin is in use. If they do, with "Continue playback" set to Always, reopening a half-watched file starts where it stopped.
   Complexity: L
 
-- [ ] P3: Match the engine's maximize code to upstream's
-  Why: VLC's master branch merged a work-area maximize for skins2 on 2026-12-02. Using the same function names makes any 3.0.x backport or VLC 4 port a small diff, and the engine's fix could be offered for 3.0.x. Recommend: rename now, and offer the backport after the engine has run in releases for a while.
-  Evidence: VLC merge request 10536 and commit 17aa8336 (`getWorkArea(const GenericWindow&)`); VLC issue #30199.
-  Touches: `engine/nocturne-engine.patch` (`src/os_factory.hpp`, `win32/win32_factory.*`, `src/window_manager.cpp`).
-  Acceptance: the patch uses upstream's function names and behaves the same in the maximize, restore and drag-restore checks.
-  Complexity: S
-
 - [ ] P3: Keep the fullscreen controls over the video after a skin change during fullscreen
   Why: a release review traced that a skin changed while a video plays fullscreen on a second monitor gives the new theme a controller placed for the primary screen, and nothing moves it until fullscreen is toggled. Stock skins2 does the same. Recommend: reposition the registered controller from the fullscreen window's bounds once the new theme loads, then check it on the right-hand monitor; if it can't be reproduced, drop the item.
   Evidence: `src/skin_parser.cpp` 1044-1058 (initial position from the primary screen), `src/vout_manager.cpp` 116-135 (`restoreVoutConfig` reattaches video without moving the controller) and 347-349 (the only `moveTo`, on fullscreen entry).

@@ -318,7 +318,7 @@ index 4b0b286..c7bb413 100644
      /// Get the glyph corresponding to the given code
      Glyph_t &getGlyph( uint32_t code ) const;
 diff --git a/src/os_factory.hpp b/src/os_factory.hpp
-index 3aff7ba..537c138 100644
+index 3aff7ba..17e8ee9 100644
 --- a/src/os_factory.hpp
 +++ b/src/os_factory.hpp
 @@ -133,6 +133,28 @@ public:
@@ -339,12 +339,12 @@ index 3aff7ba..537c138 100644
 +        return true;
 +    }
 +
-+    /// Get the work area of the monitor showing a window (Nocturne: maximize stops at the taskbar)
-+    virtual void getMonitorWorkArea( const GenericWindow &rWindow,
-+                                     int* x, int* y,
-+                                     int* width, int* height ) const
++    /// Get the work area of the monitor showing a window (Nocturne: maximize stops at the taskbar;
++    /// VLC's master branch has the same method since commit 17aa8336)
++    virtual SkinsRect getWorkArea( const GenericWindow &rWindow ) const
 +    {
-+        getMonitorInfo( rWindow, x, y, width, height );
++        (void)rWindow;
++        return getWorkArea();
 +    }
 +
      /// Get the position of the mouse
@@ -581,22 +581,32 @@ index f1c65f5..23d14c3 100644
  
      /// Store the bitmaps by ID
 diff --git a/src/window_manager.cpp b/src/window_manager.cpp
-index 7941cd5..eca61a5 100644
+index 7941cd5..3bb32da 100644
 --- a/src/window_manager.cpp
 +++ b/src/window_manager.cpp
-@@ -325,9 +325,10 @@ void WindowManager::maximize( TopWindow &rWindow )
+@@ -325,10 +325,9 @@ void WindowManager::maximize( TopWindow &rWindow )
                                 rWindow.getLeft() + rWindow.getWidth(),
                                 rWindow.getTop() + rWindow.getHeight() );
  
 -    // maximise the window within the current screen (multiple screens allowed)
+-    int x, y, width, height;
+-    rWindow.getMonitorInfo( &x, &y, &width, &height );
+-    SkinsRect workArea(x, y, x + width, y + height);
 +    // maximise the window within the work area of its screen (multiple screens allowed),
 +    // so the taskbar stays visible
-     int x, y, width, height;
--    rWindow.getMonitorInfo( &x, &y, &width, &height );
-+    OSFactory::instance( getIntf() )->getMonitorWorkArea( rWindow, &x, &y, &width, &height );
-     SkinsRect workArea(x, y, x + width, y + height);
++    SkinsRect workArea = OSFactory::instance( getIntf() )->getWorkArea( rWindow );
  
      // Move the window
+     startMove( rWindow );
+@@ -508,7 +507,7 @@ void WindowManager::checkAnchors( TopWindow *pWindow,
+     AncList_t::const_iterator itAncMov, itAncSta;
+ 
+     // Check magnetism with screen edges first (actually it is the work area)
+-    SkinsRect workArea = OSFactory::instance( getIntf() )->getWorkArea();
++    SkinsRect workArea = OSFactory::instance( getIntf() )->getWorkArea( *pWindow );
+     // Iterate through the moving windows
+     for( itMov = m_movingWindows.begin();
+          itMov != m_movingWindows.end(); ++itMov )
 diff --git a/src/window_manager.hpp b/src/window_manager.hpp
 index ede1f87..d0a8f36 100644
 --- a/src/window_manager.hpp
@@ -658,7 +668,7 @@ index 7a85703..bf15a98 100644
      virtual std::string getAsStringPercent() const;
      /// Return the current time formatted as a time display (h:mm:ss)
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
-index a144d62..fa0ece1 100644
+index a144d62..0f30274 100644
 --- a/win32/win32_factory.cpp
 +++ b/win32/win32_factory.cpp
 @@ -67,6 +67,11 @@ LRESULT CALLBACK Win32Factory::Win32Proc( HWND hwnd, UINT uMsg,
@@ -673,7 +683,7 @@ index a144d62..fa0ece1 100644
      if( hwnd == pFactory->getParentWindow() )
      {
          if( uMsg == WM_SYSCOMMAND )
-@@ -409,6 +414,60 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
+@@ -409,6 +414,34 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
  }
  
  
@@ -705,40 +715,32 @@ index a144d62..fa0ece1 100644
 +}
 +
 +
-+void Win32Factory::getMonitorWorkArea( const GenericWindow &rWindow,
-+                                       int* p_x, int* p_y,
-+                                       int* p_width, int* p_height ) const
-+{
-+    HWND wnd = (HWND)rWindow.getOSHandle();
-+    HMONITOR hmon = MonitorFromWindow( wnd, MONITOR_DEFAULTTONEAREST );
-+    MONITORINFO mi;
-+    mi.cbSize = sizeof( MONITORINFO );
-+    if( hmon && GetMonitorInfo( hmon, &mi ) )
-+    {
-+        *p_x = mi.rcWork.left;
-+        *p_y = mi.rcWork.top;
-+        *p_width = mi.rcWork.right - mi.rcWork.left;
-+        *p_height = mi.rcWork.bottom - mi.rcWork.top;
-+    }
-+    else
-+    {
-+        SkinsRect r = getWorkArea();
-+        *p_x = r.getLeft();
-+        *p_y = r.getTop();
-+        *p_width = r.getWidth();
-+        *p_height = r.getHeight();
-+    }
-+}
-+
-+
  void Win32Factory::getMonitorInfo( int numScreen, int* p_x, int* p_y,
                                     int* p_width, int* p_height ) const
  {
+@@ -450,6 +483,17 @@ SkinsRect Win32Factory::getWorkArea() const
+ }
+ 
+ 
++SkinsRect Win32Factory::getWorkArea( const GenericWindow &rWindow ) const
++{
++    HMONITOR hmon = MonitorFromWindow( (HWND)rWindow.getOSHandle(), MONITOR_DEFAULTTONEAREST );
++    MONITORINFO mi;
++    mi.cbSize = sizeof( MONITORINFO );
++    if( hmon && GetMonitorInfo( hmon, &mi ) )
++        return SkinsRect( mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom );
++    return getWorkArea();
++}
++
++
+ void Win32Factory::getMousePos( int &rXPos, int &rYPos ) const
+ {
+     POINT mousePos;
 diff --git a/win32/win32_factory.hpp b/win32/win32_factory.hpp
-index 62cd20a..37b5ac8 100644
+index 62cd20a..2881dcb 100644
 --- a/win32/win32_factory.hpp
 +++ b/win32/win32_factory.hpp
-@@ -112,6 +112,17 @@ public:
+@@ -112,6 +112,15 @@ public:
      /// Get the work area (screen area without taskbars)
      virtual SkinsRect getWorkArea() const;
  
@@ -749,9 +751,7 @@ index 62cd20a..37b5ac8 100644
 +    virtual SkinsRect getWorkAreaNear( int x, int y, int width, int height ) const;
 +
 +    /// Get the work area of the monitor showing a window
-+    virtual void getMonitorWorkArea( const GenericWindow &rWindow,
-+                                     int* x, int* y,
-+                                     int* width, int* height ) const;
++    virtual SkinsRect getWorkArea( const GenericWindow &rWindow ) const;
 +
      /// Get the position of the mouse
      virtual void getMousePos( int &rXPos, int &rYPos ) const;

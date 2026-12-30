@@ -68,3 +68,12 @@ Items that need something from outside the code: a release that hasn't happened,
   Complexity: S
   Blocked: uploading to VLC Addons needs the maintainer's account there and a yes to publishing.
   Recommendation: upload the five .vlt files to VLC Addons now (they work without the engine) and hold the awesome-vlc entry until the installer is signed.
+
+- [ ] P3: Offer the work-area maximize to VLC 3.0.x
+  Why: VLC's master branch fixed skins2 maximize in commit 17aa8336, but 3.0.x still covers the taskbar. The engine now uses the same `getWorkArea(const GenericWindow&)` name, so its maximize hunk is a small backport.
+  Evidence: VLC issue #30199; merge request 10536; `engine/nocturne-engine.patch` (`src/os_factory.hpp`, `src/window_manager.cpp`, `win32/win32_factory.*`).
+  Touches: a merge request against VLC's 3.0.x branch on code.videolan.org.
+  Acceptance: a 3.0.x merge request with the maximize and magnetism hunks, built and checked on Windows.
+  Complexity: S
+  Blocked: opening a merge request on VideoLAN's GitLab is public work under the maintainer's name and needs his account there.
+  Recommendation: offer it after one or two releases of the engine have been out without maximize reports, so the merge request can point at real use; fallback is leaving 3.0.x alone, since VLC 4 already has the fix.
