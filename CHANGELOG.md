@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The volume wedge has a gap at its middle that marks 100%. VLC's skin volume runs to 200%, so a half-full wedge used to look like half volume.
 - The control row shows the playback speed between slower and faster buttons, and clicking the speed goes back to normal speed. The engine has a new `vlc.normalSpeed()` action for that; VLC's own skin engine leaves that one click out and keeps the rest. The window's smallest width grew from 760 to 860 pixels (at 100%) so the speed and chapter buttons fit side by side.
 - Previous and next chapter buttons appear in the control row and the fullscreen controls for DVDs and files with chapters, and stay hidden for everything else.
 - Setup writes VLC's plugin cache for the engine folder, so 64-bit programs built on VLC 3 no longer load the engine DLL at startup just to read what it is. Uninstall removes the cache with the rest of the folder.

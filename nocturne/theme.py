@@ -529,6 +529,9 @@ class Build:
         return out
 
     def wedge_frames(self, bid, w, h, n):
+        # VLC's skin volume runs to 200%, so a gap at the middle marks 100%, where the knob sits at (w - 1) / 2
+        gw = max(1, round(self.P(2)))
+        gx = round((w - 1) / 2 - (gw - 1) / 2)
         img = Image.new("RGBA", (w, h * n), rgba(C.CONTROLS_BG))
         for m in range(n):
             c = Canvas(w, h, C.CONTROLS_BG)
@@ -536,6 +539,7 @@ class Build:
             fx = w * m / (n - 1)
             if m:
                 c.polygon([(0, h), (fx, h - h * fx / w), (fx, h)], C.ACCENT)
+            c.crisp_rect(gx, 0, gw, h, C.CONTROLS_BG)
             img.paste(c.image(), (0, m * h))
         return self.bmp(bid, img)
 

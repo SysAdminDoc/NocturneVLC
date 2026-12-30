@@ -4,8 +4,10 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from nocturne import palette as C
 from nocturne.package import write_vlt
-from nocturne.theme import build
+from nocturne.raster import rgba
+from nocturne.theme import Build, build
 
 BITMAP_ATTRS = {"image", "up", "down", "over", "up1", "up2", "down1", "down2", "over1", "over2",
                 "bgimage", "itemimage", "openimage", "closedimage"}
@@ -53,6 +55,20 @@ def test_speed_readout_lets_clicks_through_to_normal_speed():
         assert reset.get("action") == "vlc.normalSpeed()"
         assert rate.get("text") == "$Rx" and rate.get("focus") == "false"
         assert (rate.get("x"), rate.get("lefttop")) == (reset.get("x"), reset.get("lefttop"))
+
+
+@pytest.mark.parametrize("scale", [1.0, 1.25])
+def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
+    b = Build(scale)
+    b.theme_xml()
+    frames = b._images["vol_seq"]
+    w, h = frames.width, frames.height // 101
+    full = frames.crop((0, 100 * h, w, 101 * h))
+    bottom = h - 1
+    mid = (w - 1) // 2  # the knob's x at 100% (the slider spans 0 to w - 1)
+    assert full.getpixel((mid, bottom))[:3] == rgba(C.CONTROLS_BG)[:3]
+    for x in (mid - 4, mid + 4):  # the gap is 2 to 3 pixels wide at these scales
+        assert full.getpixel((x, bottom))[:3] == rgba(C.ACCENT)[:3]
 
 
 def test_vlt_has_theme_first(tmp_path):

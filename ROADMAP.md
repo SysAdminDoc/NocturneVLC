@@ -2,7 +2,6 @@
 
 ## Open
 
-- Mark 100% on the volume wedge. VLC skins scale volume to 200%, so 100% sits in the middle and reads like half volume. A small tick at the midpoint of the wedge frames would fix that.
 - Minimal layout to match VLC's View > Minimal Interface: controls and seek bar only, no playlist. (Research 2026-12-30: VeLoCity's audio mini window, material3-vlc's mini player and Hind's compact audio mode show people want this.)
 - Light variant built from the same code with a second palette. (Research 2026-12-30: build the palette switch so the true-black variant below can reuse it.)
 
