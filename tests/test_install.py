@@ -34,3 +34,12 @@ def test_set_skin_edits_the_assignment_vlc_reads(tmp_path):
     set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
     assert rc.read_bytes() == (b"#intf=\nintf=skins2,any\n#skins2-last=\n"
                                b"skins2-last=C:\\vlc\\skins\\Nocturne.vlt\n")
+
+
+def test_set_skin_keeps_lines_in_a_mixed_line_ending_file(tmp_path):
+    # one CRLF line made the old code split on CRLF, so the last intf line swallowed the next setting
+    rc = tmp_path / "vlcrc"
+    rc.write_bytes(b"#intf=\r\nskins2-last=C:\\Other.vlt\r\nintf=qt\nshort-jump-size=37\n")
+    set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
+    assert rc.read_bytes() == (b"#intf=\r\nskins2-last=C:\\vlc\\skins\\Nocturne.vlt\r\nintf=skins2,any\n"
+                               b"short-jump-size=37\n")

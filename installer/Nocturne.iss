@@ -102,8 +102,17 @@ const
   QtStyle = 'Fusion';
   NoValue = '<none>';
   SPI_GETWORKAREA = $30;
+  { the smallest main window at 100% (MIN_W, MIN_H in nocturne/theme.py) }
   MinWidth = 760;
   MinHeight = 624;
+  { where and how big the main window opens at 100% (the main window in nocturne/theme.py) }
+  MainX = 120;
+  MainY = 80;
+  MainW = 1040;
+  MainH = 680;
+  TH32CS_SNAPPROCESS = $2;
+  INVALID_HANDLE = $FFFFFFFF;
+  ProcessEntrySize = 556;
 
 var
   VlcDir: String;
@@ -304,6 +313,18 @@ type
 function SystemParametersInfoRect(Action, Param: Cardinal; var Rect: TWorkRect; WinIni: Cardinal): Boolean;
   external 'SystemParametersInfoW@user32.dll stdcall';
 
+{ The engine shrinks and moves the window to fit on a first run, so only the smallest window has to fit.
+  VLC's own skin engine (32-bit VLC) opens it at the theme's size and place, so all of that has to. }
+function SkinFits(Scale: Integer; const Work: TWorkRect): Boolean;
+begin
+  if EngineOn then
+    Result := ((MinWidth * Scale + 50) div 100 <= Work.Right - Work.Left) and
+              ((MinHeight * Scale + 50) div 100 <= Work.Bottom - Work.Top)
+  else
+    Result := (((MainX + MainW) * Scale + 50) div 100 <= Work.Right) and
+              (((MainY + MainH) * Scale + 50) div 100 <= Work.Bottom);
+end;
+
 function DetectSize: Integer;
 var
   Dpi, Want, I: Integer;
@@ -321,10 +342,8 @@ begin
   for I := 1 to 4 do
     if IntDistance(Want, 100 + I * 25) < IntDistance(Want, Result) then
       Result := 100 + I * 25;
-  { MinWidth and MinHeight: the smallest main window at 100% (MIN_W, MIN_H in nocturne/theme.py) }
   if SystemParametersInfoRect(SPI_GETWORKAREA, 0, Work, 0) then
-    while (Result > 100) and (((MinWidth * Result + 50) div 100 > Work.Right - Work.Left) or
-                              ((MinHeight * Result + 50) div 100 > Work.Bottom - Work.Top)) do
+    while (Result > 100) and not SkinFits(Result, Work) do
       Result := Result - 25;
   Log('Display: ' + IntToStr(Dpi) + ' dpi, so the ' + IntToStr(Result) + '% skin');
 end;
@@ -338,10 +357,67 @@ end;
 
 { ---- VLC must be closed: it saves its settings on exit and would switch the skin back ---- }
 
+type
+  { PROCESSENTRY32W for this 32-bit Setup }
+  TProcessEntry = record
+    dwSize, cntUsage, th32ProcessID, th32DefaultHeapID, th32ModuleID, cntThreads,
+      th32ParentProcessID: Cardinal;
+    pcPriClassBase: Integer;
+    dwFlags: Cardinal;
+    szExeFile: array[0..259] of Char;
+  end;
+
+function CreateToolhelp32Snapshot(Flags, ProcessId: Cardinal): Cardinal;
+  external 'CreateToolhelp32Snapshot@kernel32.dll stdcall';
+function Process32First(Snapshot: Cardinal; var Entry: TProcessEntry): Boolean;
+  external 'Process32FirstW@kernel32.dll stdcall';
+function Process32Next(Snapshot: Cardinal; var Entry: TProcessEntry): Boolean;
+  external 'Process32NextW@kernel32.dll stdcall';
+function CloseHandle(Handle: Cardinal): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ Looks through the process list; False when Windows won't give one }
+function ProcessListed(const ExeName: String; var Found: Boolean): Boolean;
+var
+  Snapshot: Cardinal;
+  Entry: TProcessEntry;
+  Name: String;
+  I: Integer;
+begin
+  Found := False;
+  Snapshot := CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+  Result := (Snapshot <> 0) and (Snapshot <> INVALID_HANDLE);
+  if not Result then
+    Exit;
+  Entry.dwSize := ProcessEntrySize;
+  Result := Process32First(Snapshot, Entry);
+  while Result and not Found do
+  begin
+    Name := '';
+    I := 0;
+    while (I <= 259) and (Entry.szExeFile[I] <> #0) do
+    begin
+      Name := Name + Entry.szExeFile[I];
+      I := I + 1;
+    end;
+    Found := CompareText(Name, ExeName) = 0;
+    if not Found and not Process32Next(Snapshot, Entry) then
+      Break;
+  end;
+  CloseHandle(Snapshot);
+end;
+
 function VlcRunning: Boolean;
 var
   Locator, Service, Found: Variant;
+  Listed: Boolean;
 begin
+  if ProcessListed('vlc.exe', Listed) then
+  begin
+    Result := Listed;
+    Exit;
+  end;
+  Log('Could not list processes, so asking WMI whether VLC is running');
   Result := False;
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
@@ -392,15 +468,16 @@ begin
 end;
 
 { The line VLC goes by for Key: the last one that sets it, or else the first commented-out default.
-  Positions index into NL + Text. }
-function FindKey(const Padded, NL, Key: String; var First, Last: Integer): Boolean;
+  Lines end at LF, and a CR before it stays with its line, so a file with mixed line endings
+  keeps its other lines. Positions index into LF + Text; Last is where the line's ending starts. }
+function FindKey(const Padded, Key: String; var First, Last: Integer): Boolean;
 var
   A, P, E, From: Integer;
 begin
   P := 0;
   From := 0;
   repeat
-    A := Pos(NL + Key + '=', Copy(Padded, From + 1, Length(Padded)));
+    A := Pos(#10 + Key + '=', Copy(Padded, From + 1, Length(Padded)));
     if A > 0 then
     begin
       P := From + A;
@@ -408,27 +485,28 @@ begin
     end;
   until A = 0;
   if P = 0 then
-    P := Pos(NL + '#' + Key + '=', Padded);
+    P := Pos(#10 + '#' + Key + '=', Padded);
   Result := P > 0;
   if not Result then
     Exit;
-  First := P + Length(NL);
-  E := Pos(NL, Copy(Padded, First, Length(Padded)));
+  First := P + 1;
+  E := Pos(#10, Copy(Padded, First, Length(Padded)));
   if E = 0 then
     Last := Length(Padded) + 1
   else
     Last := First + E - 1;
+  if (Last > First) and (Padded[Last - 1] = #13) then
+    Last := Last - 1;
 end;
 
 function GetKeyLine(const Text, Key: String): String;
 var
-  NL, Padded: String;
+  Padded: String;
   First, Last: Integer;
 begin
   Result := '';
-  NL := LineBreak(Text);
-  Padded := NL + Text;
-  if FindKey(Padded, NL, Key, First, Last) then
+  Padded := #10 + Text;
+  if FindKey(Padded, Key, First, Last) then
     Result := Copy(Padded, First, Last - First);
 end;
 
@@ -437,20 +515,43 @@ var
   NL, Padded: String;
   First, Last: Integer;
 begin
+  { a line Setup adds gets the file's own line ending }
   NL := LineBreak(Text);
-  Padded := NL + Text;
-  if FindKey(Padded, NL, Key, First, Last) then
+  Padded := #10 + Text;
+  if FindKey(Padded, Key, First, Last) then
     Padded := Copy(Padded, 1, First - 1) + Line + Copy(Padded, Last, Length(Padded))
   else
   begin
-    if Copy(Padded, Length(Padded) - Length(NL) + 1, Length(NL)) <> NL then
+    if Padded[Length(Padded)] <> #10 then
       Padded := Padded + NL;
     Padded := Padded + Line;
   end;
   { VLC drops the last character of every line as its newline, the last line's too }
-  if Copy(Padded, Length(Padded) - Length(NL) + 1, Length(NL)) <> NL then
+  if Padded[Length(Padded)] <> #10 then
     Padded := Padded + NL;
-  Result := Copy(Padded, Length(NL) + 1, Length(Padded));
+  Result := Copy(Padded, 2, Length(Padded));
+end;
+
+{ Comments out every line that is exactly Line }
+function CommentOutLine(const Text, Line: String): String;
+var
+  Padded: String;
+  N: Integer;
+begin
+  Padded := #10 + Text + #10;
+  repeat
+    N := StringChangeEx(Padded, #10 + Line + #10, #10 + '#' + Line + #10, True);
+    N := N + StringChangeEx(Padded, #10 + Line + #13#10, #10 + '#' + Line + #13#10, True);
+  until N = 0;
+  Result := Copy(Padded, 2, Length(Padded) - 2);
+end;
+
+{ Puts Line where VLC reads Key, and comments out every other line that is exactly Owned (one Setup
+  wrote): with the same setting twice, 0.0.3 edited the first one, which would take over again }
+function RestoreKeyLine(const Text, Key, Line, Owned: String): String;
+begin
+  Result := CommentOutLine(SetKeyLine(Text, Key, '<nocturne-restore>'), Owned);
+  StringChangeEx(Result, '<nocturne-restore>', Line, True);
 end;
 
 function LineValue(const Line: String): String;
@@ -566,12 +667,12 @@ begin
   end;
   if PrevSkin = '' then
     PrevSkin := '#skins2-last=';
-  Text := SetKeyLine(Text, 'skins2-last', PrevSkin);
+  Text := RestoreKeyLine(Text, 'skins2-last', PrevSkin, 'skins2-last=' + Skin);
   if GetKeyLine(Text, 'intf') = IntfLine then
   begin
     if PrevIntf = '' then
       PrevIntf := '#intf=';
-    Text := SetKeyLine(Text, 'intf', PrevIntf);
+    Text := RestoreKeyLine(Text, 'intf', PrevIntf, IntfLine);
   end;
   if WriteText(RcPath, Text) then
     Log('Put back VLC''s earlier skin settings in ' + RcPath)
@@ -620,6 +721,8 @@ begin
     VlcDir := Saved;
   if VlcDir = '' then
     VlcDir := ExpandConstant('{userappdata}\vlc');
+  { /VLCDIR may come with forward slashes; the skin path written to vlcrc is built from this folder }
+  StringChangeEx(VlcDir, '/', '\', True);
   VlcDir := RemoveBackslashUnlessRoot(VlcDir);
   VlcExePath := FindVlcExe;
   EngineOn := DetectEngine;

@@ -42,8 +42,10 @@ def set_skin(vlcrc: Path, skin: Path) -> None:
     backup = vlcrc.with_name("vlcrc.before-nocturne")
     if not backup.exists():
         backup.write_bytes(data)
-    nl = b"\r\n" if b"\r\n" in data else b"\n"
-    lines = data.split(nl)
+    # lines end at LF and a CR before it stays with its line, so mixed line endings keep every line;
+    # lines added here get the file's own ending
+    cr = b"\r" if b"\r\n" in data else b""
+    lines = data.split(b"\n")
     want = {b"intf": b"intf=skins2,any", b"skins2-last": b"skins2-last=" + str(skin).encode("utf-8")}
     # VLC keeps the last active assignment of a key; a commented-out default counts only when it's unset
     found: dict[bytes, tuple[int, bool]] = {}
@@ -52,13 +54,15 @@ def set_skin(vlcrc: Path, skin: Path) -> None:
         if m and (not m.group(1) or m.group(2) not in found):
             found[m.group(2)] = (i, not m.group(1))
     for key, (i, _) in found.items():
-        lines[i] = want[key]
-    missing = [want[key] for key in want if key not in found]
+        lines[i] = want[key] + (b"\r" if lines[i].endswith(b"\r") else b"")
+    missing = [want[key] + cr for key in want if key not in found]
     if lines[-1] == b"":
         lines.pop()
+    elif not lines[-1].endswith(b"\r"):
+        lines[-1] += cr
     # VLC trims the last character of every line as its newline, so the file must end with one
     lines += missing + [b""]
-    vlcrc.write_bytes(nl.join(lines))
+    vlcrc.write_bytes(b"\n".join(lines))
 
 
 def vlc_running() -> bool:
