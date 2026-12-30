@@ -50,6 +50,8 @@ class Build:
         P = self.P
         # main window geometry (pixels at this scale)
         self.W, self.H = P(1040), P(680)
+        # smallest size of every main layout; installer/Nocturne.iss sizes the skin to fit it on screen
+        self.MIN_W, self.MIN_H = P(760), P(624)
         self.TB, self.MB = P(36), P(32)
         self.CT = self.TB + self.MB
         self.SEEK, self.CTRL = P(30), P(52)
@@ -578,11 +580,11 @@ class Build:
                 out.append(self.button(f"{L}_pl_show", px, by, pl_off, "main.setLayout(library_video)",
                                        "Show Playlist", anchor, visible="vlc.hasVout"))
             elif mode == "library_video":
-                out.append(self.button(f"{L}_pl_hide", px, by, pl_on, "main.setLayout(library)", "Hide Playlist",
+                out.append(self.button(f"{L}_pl_hide", px, by, pl_on, "main.setLayout(player)", "Hide Playlist",
                                        anchor))
             else:
-                out.append(self.button(f"{L}_pl_show", px, by, pl_off, "main.setLayout(library)", "Show Playlist",
-                                       anchor))
+                out.append(self.button(f"{L}_pl_show", px, by, pl_off, "main.setLayout(library_video)",
+                                       "Show Playlist", anchor))
         dx = P(316) if not fsc else P(280)
         out.append(self.image(f"{L}_div2", dx, y0 + (CTRL - P(20)) // 2, div, anchor))
         lx = dx + P(12)
@@ -637,7 +639,9 @@ class Build:
         for i, j in ((2, 0), (1, 1), (0, 2), (2, 1), (1, 2), (2, 2)):
             if i + j >= 2:
                 c.ellipse(g - P(3) - (2 - i) * P(4), g - P(3) - (2 - j) * P(4), P(1), C.TEXT_3)
-        out = [self.image(f"{L}_grip", W - g, H - g, self.bmp("grip", c.image()), "br-br", action="resizeSE")]
+        sized = "not main.isMaximized"
+        out = [self.image(f"{L}_grip", W - g, H - g, self.bmp("grip", c.image()), "br-br", action="resizeSE",
+                          visible=sized)]
         e = P(4)
         x = W - e
         menu = self.tile("mb_bg", P(8), MB, C.MENU_BG, "bottom")
@@ -658,9 +662,9 @@ class Build:
                    ("ctrl", H - self.CTRL, self.CTRL - g, ctrl, "br-br", None)]
         for name, y, h, tile, anchor, vis in strips:
             out.append(self.image(f"{L}_edge_r_{name}", x, y, tile, anchor, width=e, height=h, resize="mosaic",
-                                  action="resizeE", visible=vis))
+                                  action="resizeE", visible=f"{vis} and {sized}" if vis else sized))
         out.append(self.image(f"{L}_edge_b", 0, H - e, ctrl, "bl-br", width=W - g, height=e, resize="mosaic",
-                              action="resizeS"))
+                              action="resizeS", visible=sized))
         return out
 
     # ---- windows --------------------------------------------------------------------------------
@@ -687,7 +691,7 @@ class Build:
         items += self.controls(lid, mode)
         items += self.edges(lid, mode)
         items += self.caption_buttons(lid)
-        min_w, min_h = (P(760), P(600)) if mode != "player" else (P(600), P(380))
+        min_w, min_h = self.MIN_W, self.MIN_H
         return el("Layout", {"id": lid, "width": self.W, "height": self.H, "minwidth": min_w, "minheight": min_h,
                              "maxwidth": 10000, "maxheight": 10000}, items, indent=2)
 
@@ -808,7 +812,7 @@ class Build:
                                 ("Messages", "dialogs.messages()"), None,
                                 ("Full VLC Menu...", "dialogs.popup()"), ("Preferences", "dialogs.prefs()"), None,
                                 ("Effects and Filters", "dialogs.extended()"), ("Bookmarks", "dialogs.bookmarks()")]),
-            menu("menu_view", [("Show Playlist", "main.setLayout(library)"),
+            menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
                                ("Hide Playlist", "main.setLayout(player)"), None,
                                ("Fullscreen", "vlc.fullscreen()"), ("Always on Top", "vlc.onTop()"), None,
                                ("Equalizer", "eq.show()"), ("Change Skin...", "dialogs.changeSkin()")]),
