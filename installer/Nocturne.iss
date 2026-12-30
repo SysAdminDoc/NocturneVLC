@@ -349,7 +349,9 @@ begin
     Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''vlc.exe''');
     Result := Found.Count > 0;
   except
-    Log('Could not check whether VLC is running: ' + GetExceptionMessage);
+    { without WMI, a skin window still gives VLC away (skins2 windows have their own class) }
+    Result := FindWindowByClassName('SkinWindowClass') <> 0;
+    Log('Could not ask WMI whether VLC is running (' + GetExceptionMessage + '), so going by its windows');
   end;
 end;
 
