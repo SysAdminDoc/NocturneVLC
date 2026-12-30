@@ -5,6 +5,7 @@
 ;
 ; Command line (besides Inno's own /SILENT, /VERYSILENT, /LOG=...):
 ;   /SIZE=125        skin size in percent (100, 125, 150, 175 or 200); default: this display's scale
+;   /COLORS=light    dark, light or black (true black); default: the last install's, else dark
 ;   /VLCDIR=<folder> VLC's settings folder; default: %APPDATA%\vlc (a portable VLC keeps its own)
 
 #ifndef AppVersion
@@ -69,11 +70,21 @@ FinishedLabel=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC
 Type: files; Name: "{app}\FreeType-FTL.txt"
 
 [Files]
-Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(100)
-Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(125)
-Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(150)
-Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(175)
-Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(200)
+Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 100)
+Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 125)
+Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 150)
+Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 175)
+Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 200)
+Source: "{#Dist}\Nocturne-Light-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 100)
+Source: "{#Dist}\Nocturne-Light-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 125)
+Source: "{#Dist}\Nocturne-Light-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 150)
+Source: "{#Dist}\Nocturne-Light-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 175)
+Source: "{#Dist}\Nocturne-Light-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 200)
+Source: "{#Dist}\Nocturne-Black-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 100)
+Source: "{#Dist}\Nocturne-Black-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 125)
+Source: "{#Dist}\Nocturne-Black-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 150)
+Source: "{#Dist}\Nocturne-Black-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 175)
+Source: "{#Dist}\Nocturne-Black-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 200)
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
@@ -123,6 +134,8 @@ var
   VlcExePath: String;
   Size: Integer;
   SizePage: TInputOptionWizardPage;
+  Colors: String;
+  ColorsPage: TInputOptionWizardPage;
   EngineOn: Boolean;
 
 function GetDpiForSystem: Cardinal;
@@ -143,9 +156,9 @@ begin
   Result := VlcDir + '\skins\Nocturne.vlt';
 end;
 
-function SizeIs(Value: Integer): Boolean;
+function SkinIs(Want: String; Value: Integer): Boolean;
 begin
-  Result := Size = Value;
+  Result := (Size = Value) and (Colors = Want);
 end;
 
 function VlcExe(Param: String): String;
@@ -357,6 +370,40 @@ begin
   Result := StrToIntDef(ExpandConstant('{param:SIZE|}'), 0);
   if (Result < 100) or (Result > 200) or (Result mod 25 <> 0) then
     Result := 0;
+end;
+
+{ the colors page's rows, in order }
+function ColorName(Index: Integer): String;
+begin
+  case Index of
+    1: Result := 'light';
+    2: Result := 'black';
+  else
+    Result := 'dark';
+  end;
+end;
+
+function ColorIndex(const Name: String): Integer;
+begin
+  Result := -1;
+  if Name = 'dark' then
+    Result := 0
+  else if Name = 'light' then
+    Result := 1
+  else if Name = 'black' then
+    Result := 2;
+end;
+
+{ /COLORS= first, then the colors the last install used, then dark }
+function StartColors: String;
+var
+  Saved: String;
+begin
+  Result := Lowercase(ExpandConstant('{param:COLORS|}'));
+  if (ColorIndex(Result) < 0) and RegQueryStringValue(HKCU, RegKey, 'Colors', Saved) then
+    Result := Lowercase(Saved);
+  if ColorIndex(Result) < 0 then
+    Result := 'dark';
 end;
 
 { ---- VLC must be closed: it saves its settings on exit and would switch the skin back ---- }
@@ -579,7 +626,7 @@ procedure RestoreDarkMode; forward;
 
 procedure ApplySkin;
 var
-  RcPath, Backup, Text, Saved, PrevIntf, PrevSkin, OldDir: String;
+  RcPath, Backup, Text, Saved, PrevIntf, PrevSkin, OldDir, PrevDark: String;
 begin
   { the saved settings belong to the folder Nocturne was set up in; moving to another folder puts that
     one back first, so each gets its own settings again on uninstall }
@@ -633,6 +680,7 @@ begin
   end;
   RegWriteStringValue(HKCU, RegKey, 'VlcDir', VlcDir);
   RegWriteStringValue(HKCU, RegKey, 'Skin', SkinPath);
+  RegWriteStringValue(HKCU, RegKey, 'Colors', Colors);
   { dark mode came with 0.0.3, so an upgrade records it separately from the skin settings above }
   if not RegValueExists(HKCU, RegKey, 'PrevDark') then
     RegWriteStringValue(HKCU, RegKey, 'PrevDark', GetKeyLine(Text, 'qt-dark-palette'));
@@ -642,7 +690,20 @@ begin
 
   Text := SetKeyLine(Text, 'intf', IntfLine);
   Text := SetKeyLine(Text, 'skins2-last', 'skins2-last=' + SkinPath);
-  Text := SetKeyLine(Text, 'qt-dark-palette', DarkLine);
+  if Colors = 'light' then
+  begin
+    { light menus and dialogs go with the light skin: undo the dark mode an earlier install turned on,
+      and leave it alone if it was on before Nocturne }
+    if (GetKeyLine(Text, 'qt-dark-palette') = DarkLine) and
+       RegQueryStringValue(HKCU, RegKey, 'PrevDark', PrevDark) then
+    begin
+      if PrevDark = '' then
+        PrevDark := '#qt-dark-palette=0';
+      Text := SetKeyLine(Text, 'qt-dark-palette', PrevDark);
+    end;
+  end
+  else
+    Text := SetKeyLine(Text, 'qt-dark-palette', DarkLine);
   if not SetIniString('MainWindow', 'QtStyle', QtStyle, VlcDir + '\' + QtIni) then
     Log('Could not set the Qt style in ' + VlcDir + '\' + QtIni);
   if WriteText(RcPath, Text) then
@@ -733,7 +794,8 @@ begin
   Size := SizeFromCommandLine;
   if Size = 0 then
     Size := DetectSize;
-  Log('VLC settings folder: ' + VlcDir + '; VLC: ' + VlcExePath);
+  Colors := StartColors;
+  Log('VLC settings folder: ' + VlcDir + '; VLC: ' + VlcExePath + '; colors: ' + Colors);
   Result := True;
 end;
 
@@ -755,11 +817,18 @@ begin
     SizePage.Add(Caption);
   end;
   SizePage.SelectedValueIndex := (Size - 100) div 25;
+
+  ColorsPage := CreateInputOptionPage(SizePage.ID, 'Colors', 'Pick the skin''s colors.',
+    'Light also turns VLC''s dark mode back off if Nocturne turned it on, so menus and dialogs match.', True, False);
+  ColorsPage.Add('Dark');
+  ColorsPage.Add('Light');
+  ColorsPage.Add('True black (for OLED screens)');
+  ColorsPage.SelectedValueIndex := ColorIndex(Colors);
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  if CurPageID = SizePage.ID then
+  if CurPageID = ColorsPage.ID then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
 end;
 
@@ -767,6 +836,8 @@ function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   if CurPageID = SizePage.ID then
     Size := 100 + SizePage.SelectedValueIndex * 25;
+  if CurPageID = ColorsPage.ID then
+    Colors := ColorName(ColorsPage.SelectedValueIndex);
   Result := True;
 end;
 

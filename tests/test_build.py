@@ -109,7 +109,21 @@ def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
 
 def test_vlt_has_theme_first(tmp_path):
     out = write_vlt(build(1.0), tmp_path / "Nocturne-100.vlt")
-    with tarfile.open(out, "r:gz") as tf:
+    with tarfile.open(out, "r:") as tf:
         names = tf.getnames()
     assert names[0] == "theme.xml"
     assert all("/" not in n and "\\" not in n and ".." not in n for n in names)  # VLC 4 can't unpack folders
+
+
+def test_light_and_true_black_recolor_the_skin_and_leave_dark_alone():
+    dark = build(1.0)["theme.xml"]
+    light = build(1.0, "light")["theme.xml"].decode("utf-8")
+    assert f'color="{C.LIGHT["TEXT_2"]}"' in light and f'color="{C.DARK["TEXT_2"]}"' not in light
+    assert 'name="Nocturne Light ' in light
+    with C.use("black"):
+        b = Build(1.0, "black")
+        b.theme_xml()
+    frames = b._images["vol_seq"]
+    h = frames.height // 101
+    assert frames.getpixel(((frames.width - 1) // 2, 101 * h - 1))[:3] == (0, 0, 0)  # the wedge's gap shows the row
+    assert build(1.0)["theme.xml"] == dark  # the palette is back to dark after the other builds

@@ -32,6 +32,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
 - Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp.
+- Dark by default, plus a light version and a true-black one for OLED screens. Setup asks which you want.
 
 | Now playing | Video with the playlist open |
 |---|---|
@@ -41,19 +42,19 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 
 ## Install
 
-You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.4-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display (one size down if that one wouldn't fit the screen), so in most cases you just click Install. The next time VLC starts, it's in Nocturne.
+You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.4-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display (one size down if that one wouldn't fit the screen), so in most cases you just click Next, pick the colors and click Install. The next time VLC starts, it's in Nocturne.
 
 The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
 
-Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
+Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, `/COLORS=light` (or `dark`, or `black` for true black) picks the colors, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
 
 Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin engine with its Windows window bugs fixed. With it, maximize stops at the taskbar instead of covering it, and dragging a maximized window restores it. VLC also reopens maximized at the size you had before. Tools gets VLC's Effects and Filters and Bookmarks windows. Titles in scripts the skin's font doesn't cover (Chinese, Japanese, Korean, Arabic, Hebrew, Thai and more) show up in Windows' own fonts instead of as boxes. The wheel over the seek bar jumps VLC's short jump, 10 seconds unless you change it, where VLC's stock engine moves 5% of the file. VLC's own files stay as they are. The engine loads from Nocturne's folder through the `VLC_PLUGIN_PATH` user environment variable, and if it ever can't load, VLC uses its own skin engine with the same skin. Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see that variable too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it.
 
-It turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. The engine draws the skin's Media, Tools and View menus to match. Windows' own file dialogs follow the Windows app mode (Settings > Personalization > Colors), so they're dark only when that's set to Dark. With a Windows contrast theme on, the skin's menus switch to the theme's colors, but the window itself stays dark, so VLC's Native style (Tools > Preferences) is the better fit there.
+With the dark and true-black colors it turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. Light leaves dark mode off, and turns it back off if an earlier Nocturne install turned it on. The engine draws the skin's Media, Tools and View menus to match. Windows' own file dialogs follow the Windows app mode (Settings > Personalization > Colors), so they're dark only when that's set to Dark. With a Windows contrast theme on, the skin's menus switch to the theme's colors, but the window itself stays dark, so VLC's Native style (Tools > Preferences) is the better fit there.
 
 VLC 4 can't run the skin yet. In its nightly builds (checked December 30, 2026) the skin engine fails to unpack skin files with folders, VLC's own default skin included, and never finishes unpacking ones without folders, Nocturne's included. Unpacked by hand and opened as `theme.xml`, Nocturne draws and its controls work, but the video plays in a window of its own.
 
-To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
+To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. The light ones are named `Nocturne-Light-125.vlt` and so on, and the true-black ones `Nocturne-Black-125.vlt`. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
 ## Going back
 
@@ -77,8 +78,8 @@ cd NocturneVLC
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python -m nocturne install            # build for this display and switch VLC to it
-.venv\Scripts\python -m nocturne build              # every scale, into dist\
-.venv\Scripts\python -m nocturne build --scale 1.5  # just one
+.venv\Scripts\python -m nocturne build              # every scale and color, into dist\
+.venv\Scripts\python -m nocturne build --scale 1.5 --variant light  # just one
 .venv\Scripts\python tools\build_engine.py          # the engine DLL, into build\engine\out
 .venv\Scripts\python tools\release.py               # skins, engine, installer and SHA256SUMS.txt
 .venv\Scripts\pip install -r requirements-dev.txt

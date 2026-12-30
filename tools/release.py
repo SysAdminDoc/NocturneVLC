@@ -27,6 +27,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont  # noqa: E402
 from nocturne import SCALES, __version__  # noqa: E402
 from nocturne import palette as C  # noqa: E402
 from nocturne.__main__ import _build  # noqa: E402
+from nocturne.palette import VARIANTS  # noqa: E402
 
 DIST = ROOT / "dist"
 ART = DIST / "installer-art"
@@ -124,7 +125,7 @@ def main() -> int:
     engine = build_engine.build()
     if DIST.exists():
         shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
-    vlts = _build(SCALES, DIST)
+    vlts = _build(SCALES, DIST, list(VARIANTS))
     installer_art()
     setup = compile_installer(engine)
     print(f"built {setup.name}: {setup.stat().st_size // 1024} KB")

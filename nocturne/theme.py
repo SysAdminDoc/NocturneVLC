@@ -39,8 +39,9 @@ def el(tag: str, attrs: dict, children: list[str] | None = None, indent: int = 0
 
 
 class Build:
-    def __init__(self, scale: float):
+    def __init__(self, scale: float, variant: str = "dark"):
         self.s = scale
+        self.variant = variant
         self.files: dict[str, bytes] = {}
         self._bitmaps: list[str] = []
         self._fonts: list[str] = []
@@ -178,14 +179,17 @@ class Build:
         return int(round(center_y + self.cap[fid] / 2 - self.asc[fid]))
 
     # ---- reusable art ---------------------------------------------------------------------------
-    def label_button(self, bid, label, w, h, *, bg, icon=None, icon_color=C.TEXT_2, text_color=C.TEXT_2,
-                     text_x=None, hover=C.HOVER, press=C.PRESS, radius=6, inset=0, size=13, font_name=UI,
+    def label_button(self, bid, label, w, h, *, bg, icon=None, icon_color=None, text_color=None,
+                     text_x=None, hover=None, press=None, radius=6, inset=0, size=13, font_name=UI,
                      icon_size=18):
         P = self.P
+        # palette defaults are read here, not in the signature, so the build's color variant applies
+        icon_color, text_color = icon_color or C.TEXT_2, text_color or C.TEXT_2
+        hover, press = hover or C.HOVER, press or C.PRESS
         ids = {}
         for state, fill, tcol, icol in (("up", None, text_color, icon_color),
-                                         ("over", hover, C.WHITE, C.TEXT),
-                                         ("down", press, C.WHITE, C.TEXT)):
+                                         ("over", hover, C.TEXT_STRONG, C.TEXT),
+                                         ("down", press, C.TEXT_STRONG, C.TEXT)):
             c = Canvas(w, h, bg)
             if fill:
                 c.rrect(inset, 0, w - 2 * inset, h, P(radius), fill)
@@ -198,9 +202,10 @@ class Build:
             ids[state] = self.bmp(f"{bid}_{state}", c.image())
         return ids
 
-    def icon_button(self, bid, draw, size, *, bg=C.CONTROLS_BG, color=C.TEXT_2, hover_color=C.TEXT):
+    def icon_button(self, bid, draw, size, *, bg=None, color=None, hover_color=None):
         """draw(canvas, color) paints the glyph; returns ids for up/over/down."""
         P = self.P
+        bg, color, hover_color = bg or C.CONTROLS_BG, color or C.TEXT_2, hover_color or C.TEXT
         ids = {}
         for state, fill, col in (("up", None, color), ("over", C.HOVER, hover_color), ("down", C.PRESS, hover_color)):
             c = Canvas(size, size, bg)
@@ -210,10 +215,11 @@ class Build:
             ids[state] = self.bmp(f"{bid}_{state}", c.image())
         return ids
 
-    def flat_button(self, bid, w, h, *, bg=C.CONTROLS_BG):
+    def flat_button(self, bid, w, h, *, bg=None):
         """A blank button with the usual hover and press fill. A Text drawn over it with focus="false" lets
         clicks through and gives it a label that changes."""
         P = self.P
+        bg = bg or C.CONTROLS_BG
         ids = {}
         for state, fill in (("up", None), ("over", C.HOVER), ("down", C.PRESS)):
             c = Canvas(w, h, bg)
@@ -303,7 +309,7 @@ class Build:
             for state, fill, col in (("up", None, C.TEXT_2), ("over", hover_bg, hover_fg), ("down", hover_bg, hover_fg)):
                 c = Canvas(bw, TB, C.TITLE_BG)
                 if fill:
-                    c.rect(0, 0, bw, TB, fill if state == "over" else (C.PRESS if hover_bg == C.HOVER else "#A52314"))
+                    c.rect(0, 0, bw, TB, fill if state == "over" else (C.PRESS if hover_bg == C.HOVER else C.CLOSE_PRESS))
                 x0, y0 = (bw - g) // 2, (TB - g) // 2
                 glyph(c, x0, y0, col)
                 ids[state] = self.bmp(f"cap_{name}_{state}", c.image())
@@ -421,7 +427,7 @@ class Build:
         item_id = self.bmp("pl_item", item.image(), blended=True)
         grip_w, grip_h = P(6), P(40)
         grips = {}
-        for state, col in (("up", "#2E2E34"), ("over", C.TRACK_HOVER)):
+        for state, col in (("up", C.GRIP), ("over", C.TRACK_HOVER)):
             g = Canvas(grip_w + 2, grip_h, None)
             g.big.paste(Image.new("RGBA", g.big.size, rgba(col, 0)))
             g.rrect(1, 0, grip_w, grip_h, grip_w / 2, col)
@@ -476,7 +482,8 @@ class Build:
             img.paste(c.image(), (0, m * height))
         return self.bmp(bid, img)
 
-    def knob(self, bid, box, r, color, matte=C.CONTROLS_BG):
+    def knob(self, bid, box, r, color, matte=None):
+        matte = matte or C.CONTROLS_BG
         c = Canvas(box, box, None)
         c.big.paste(Image.new("RGBA", c.big.size, rgba(color, 0)))
         c.ellipse(box / 2, box / 2, r, color)
@@ -836,7 +843,7 @@ class Build:
                                    "equalizer.isEnabled", "equalizer.enable()", "equalizer.disable()",
                                    "Turn the equalizer on", "Turn the equalizer off", "tl-tl"))
         close = {}
-        for state, fill, col in (("up", None, C.TEXT_2), ("over", C.CLOSE_HOVER, C.WHITE), ("down", "#A52314", C.WHITE)):
+        for state, fill, col in (("up", None, C.TEXT_2), ("over", C.CLOSE_HOVER, C.WHITE), ("down", C.CLOSE_PRESS, C.WHITE)):
             cc = Canvas(P(44), head - 1, C.TITLE_BG)
             if fill:
                 cc.rect(0, 0, P(44), head - 1, fill)
@@ -921,7 +928,8 @@ class Build:
                       layouts, indent=1),
                    self.eq_window(), self.fsc_window()]
         popups = self.popups()
-        info = el("ThemeInfo", {"name": f"{NAME} {__version__} ({round(self.s * 100)}%)", "author": "SysAdminDoc",
+        label = {"dark": "", "light": " Light", "black": " True black"}[self.variant]
+        info = el("ThemeInfo", {"name": f"{NAME}{label} {__version__} ({round(self.s * 100)}%)", "author": "SysAdminDoc",
                                 "webpage": "https://github.com/SysAdminDoc/NocturneVLC"}, indent=1)
         soft = sorted(b for b, img in self._images.items() if b not in self._blended and has_partial_alpha(img))
         if soft:
@@ -953,14 +961,17 @@ def check_ids(xml: str) -> None:
         raise ValueError(f"ids collide with skins2's slider backgrounds: {clash}")
 
 
-def build(scale: float) -> dict[str, bytes]:
+def build(scale: float, variant: str = "dark") -> dict[str, bytes]:
     """Returns every file of the skin, theme.xml included, keyed by path inside the .vlt.
 
     The paths have no folders. VLC 4's skins2 joins member names onto its backslash temp path with "/" and
     vlc_mkdir_parent splits on backslashes only, so when a folder's entry comes first (VLC 4 lists folders first)
-    the temp folder itself is never made and the .vlt fails to load, VLC's own default.vlt included."""
-    b = Build(scale)
-    xml = b.theme_xml()  # draws bitmaps as a side effect, so it runs before files are collected
+    the temp folder itself is never made and the .vlt fails to load, VLC's own default.vlt included.
+
+    variant: a color set from nocturne.palette.VARIANTS (dark, light or black)."""
+    b = Build(scale, variant)
+    with C.use(variant):
+        xml = b.theme_xml()  # draws bitmaps as a side effect, so it runs before files are collected
     files = dict(b.files)
     files["theme.xml"] = xml.encode("utf-8")
     # the bundled fonts and the drawn icons travel with their licenses (SIL OFL 1.1, ISC)

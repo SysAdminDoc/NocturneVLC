@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Light and true-black versions of the skin, at all five sizes. Setup has a new Colors page and a `/COLORS=` switch. Light leaves VLC's dark mode off so its menus and dialogs match, and true black (pure black panels for OLED screens) keeps it on. The release adds `Nocturne-Light-125.vlt` and `Nocturne-Black-125.vlt` style files next to the dark ones.
+- Skin files are uncompressed now. Setup carries all fifteen builds in about 6 MB, down from 7.6 MB for five, because its own compression stores the fonts they share once.
 - Skin files no longer hold folders. VLC 4's skin engine can't unpack folders (its own default skin fails the same way), so this clears one of the two unpacking bugs that keep Nocturne from loading there. README says where VLC 4 stands.
 - README: a Troubleshooting section (finding the engine's lines in Tools > Messages, programs started before Setup, a changed display scale, a pointer to the vlc-win10smtc media overlay plugin), and the note that Windows' file dialogs follow the Windows app mode.
 - View > Advanced Controls shows record, snapshot and next-frame buttons beside the speed controls, as in VLC's standard window. The record button lights up while recording, and the choice is kept across restarts. The window's smallest width grew from 760 to 980 pixels (at 100%) so these, the speed controls and the chapter buttons all fit.

@@ -3,7 +3,6 @@
 ## Open
 
 - Minimal layout to match VLC's View > Minimal Interface: controls and seek bar only, no playlist. (Research 2026-12-30: VeLoCity's audio mini window, material3-vlc's mini player and Hind's compact audio mode show people want this.)
-- Light variant built from the same code with a second palette. (Research 2026-12-30: build the palette switch so the true-black variant below can reuse it.)
 
 ## Limits of VLC skins
 
@@ -27,13 +26,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 ### P2
 
 ### P3
-
-- [ ] P3: True-black (AMOLED) palette variant
-  Why: OLED owners ask for pure black instead of dark gray, and other recent skins ship it.
-  Evidence: VLC-OLED-Gold (Reddit, 2026-12-27); material3-vlc's AMOLED palette; `nocturne/palette.py`.
-  Touches: `nocturne/palette.py`, the palette switch from the Light variant item, `installer/Nocturne.iss` (a choice on the size page).
-  Acceptance: a build option produces `.vlt` files with #000000 surfaces at all five scales, and Setup offers it.
-  Complexity: S (after the light variant)
 
 - [ ] P3: Pick the skin build that matches each monitor's scale
   Why: each install is drawn for one scale, so on a laptop plus external monitor at different scales the window looks too big or too small on one of them. VLC's tracker and forum report skins ignoring display scale.
