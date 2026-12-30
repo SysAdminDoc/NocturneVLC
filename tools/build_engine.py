@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import hashlib
+import io
 import os
 import shutil
 import subprocess
@@ -274,7 +275,19 @@ def source_archive(vlc: Path, tarballs: list[Path]) -> Path:
 
     out = OUT / "engine-source.tar.xz"
     base = "nocturne-engine-source"
+    # GPL 2 section 2(a): say which files were changed and where the dated changes are
+    patch = (ENGINE / "nocturne-engine.patch").read_text(encoding="utf-8")
+    changed = sorted({line.split(" b/", 1)[1] for line in patch.splitlines() if line.startswith("diff --git a/")})
+    notice = "\n".join(
+        [f"The Nocturne project changed these files of VLC {VLC_VERSION}. Every change is in",
+         "engine/nocturne-engine.patch, and CHANGELOG.md dates the releases that made them.", ""]
+        + [f"vlc-{VLC_VERSION}/modules/gui/skins2/{f}" for f in changed]) + "\n"
+    info = anonymous(tarfile.TarInfo(f"{base}/CHANGES.txt"))
+    info.size, info.mtime = len(notice.encode("utf-8")), int((ENGINE / "nocturne-engine.patch").stat().st_mtime)
+
     with tarfile.open(out, "w:xz") as tf:
+        tf.addfile(info, io.BytesIO(notice.encode("utf-8")))
+        tf.add(ROOT / "CHANGELOG.md", f"{base}/CHANGELOG.md", filter=anonymous)
         tf.add(vlc, f"{base}/vlc-{VLC_VERSION}", filter=anonymous)
         tf.add(ENGINE, f"{base}/engine", filter=anonymous)
         tf.add(Path(__file__).resolve(), f"{base}/tools/build_engine.py", filter=anonymous)
