@@ -17,6 +17,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
+- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
@@ -139,6 +140,13 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Evidence: VLC merge request 10536 and commit 17aa8336 (`getWorkArea(const GenericWindow&)`); VLC issue #30199.
   Touches: `engine/nocturne-engine.patch` (`src/os_factory.hpp`, `win32/win32_factory.*`, `src/window_manager.cpp`).
   Acceptance: the patch uses upstream's function names and behaves the same in the maximize, restore and drag-restore checks.
+  Complexity: S
+
+- [ ] P3: Keep the fullscreen controls over the video after a skin change during fullscreen
+  Why: a release review traced that a skin changed while a video plays fullscreen on a second monitor gives the new theme a controller placed for the primary screen, and nothing moves it until fullscreen is toggled. Stock skins2 does the same. Recommend: reposition the registered controller from the fullscreen window's bounds once the new theme loads, then check it on the right-hand monitor; if it can't be reproduced, drop the item.
+  Evidence: `src/skin_parser.cpp` 1044-1058 (initial position from the primary screen), `src/vout_manager.cpp` 116-135 (`restoreVoutConfig` reattaches video without moving the controller) and 347-349 (the only `moveTo`, on fullscreen entry).
+  Touches: `engine/nocturne-engine.patch` (`src/vout_manager.cpp`, `src/theme_loader.cpp`).
+  Acceptance: switch between two Nocturne sizes while fullscreen on a secondary monitor, move the mouse, and the controls show on that monitor.
   Complexity: S
 
 - [ ] P3: Rebase the engine on VLC 3.0.25 when it's tagged
