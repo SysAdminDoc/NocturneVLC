@@ -51,7 +51,8 @@ class Build:
         # main window geometry (pixels at this scale)
         self.W, self.H = P(1040), P(680)
         # smallest size of every main layout; installer/Nocturne.iss sizes the skin to fit it on screen
-        self.MIN_W, self.MIN_H = P(760), P(624)
+        # the control row needs 850 when the chapter buttons and the speed controls both show
+        self.MIN_W, self.MIN_H = P(860), P(624)
         self.TB, self.MB = P(36), P(32)
         self.CT = self.TB + self.MB
         self.SEEK, self.CTRL = P(30), P(52)
@@ -206,6 +207,18 @@ class Build:
             if fill:
                 c.rrect(0, 0, size, size, P(7), fill)
             draw(c, col)
+            ids[state] = self.bmp(f"{bid}_{state}", c.image())
+        return ids
+
+    def flat_button(self, bid, w, h, *, bg=C.CONTROLS_BG):
+        """A blank button with the usual hover and press fill. A Text drawn over it with focus="false" lets
+        clicks through and gives it a label that changes."""
+        P = self.P
+        ids = {}
+        for state, fill in (("up", None), ("over", C.HOVER), ("down", C.PRESS)):
+            c = Canvas(w, h, bg)
+            if fill:
+                c.rrect(0, 0, w, h, P(7), fill)
             ids[state] = self.bmp(f"{bid}_{state}", c.image())
         return ids
 
@@ -639,8 +652,24 @@ class Build:
                              C.TEXT_2, ranchor, align="right"))
         mute_off = self.icon_button("btn_vol", self.lucide("volume-2"), b)
         mute_on = self.icon_button("btn_mute", self.lucide("volume-x"), b, color=C.ACCENT, hover_color=C.ACCENT_HOVER)
-        out.append(self.checkbox(f"{L}_mute", vx - P(2) - b, by, mute_off, mute_on, "vlc.isMute", "vlc.mute()",
+        mx = vx - P(2) - b
+        out.append(self.checkbox(f"{L}_mute", mx, by, mute_off, mute_on, "vlc.isMute", "vlc.mute()",
                                  "vlc.mute()", "Mute", "Unmute", ranchor))
+        # speed: slower, the rate and faster. The rate sits on a button that goes back to normal speed through
+        # the engine's vlc.normalSpeed(); VLC's own skin engine drops that button and keeps the rest.
+        sdx = mx - P(10)
+        out.append(self.image(f"{L}_div4", sdx, y0 + (CTRL - P(20)) // 2, div, ranchor))
+        fx = sdx - P(12) - b
+        rw = P(48)
+        rx = fx - rw
+        slower = self.icon_button("btn_slower", self.lucide("minus"), b)
+        faster = self.icon_button("btn_faster", self.lucide("plus"), b)
+        out.append(self.button(f"{L}_slower", rx - b, by, slower, "vlc.slower()", "Slower", ranchor))
+        out.append(self.button(f"{L}_speed", rx, by, self.flat_button("btn_speed", rw, b), "vlc.normalSpeed()",
+                               "Normal Speed", ranchor))
+        out.append(self.text(f"{L}_speed_txt", rx, self.text_y("f_time", y0 + CTRL / 2), rw, "$Rx", "f_time",
+                             C.TEXT_2, ranchor, align="center", focus="false"))
+        out.append(self.button(f"{L}_faster", fx, by, faster, "vlc.faster()", "Faster", ranchor))
         return out
 
     def edges(self, L: str, mode: str) -> list[str]:
@@ -793,7 +822,7 @@ class Build:
 
     def fsc_window(self) -> str:
         P = self.P
-        w, h = P(760), P(104)
+        w, h = P(840), P(104)  # room for the chapter buttons beside the speed controls
         r = P(12)
         c = Canvas(w, h, None)
         c.big.paste(Image.new("RGBA", c.big.size, rgba(C.CONTROLS_BG, 0)))

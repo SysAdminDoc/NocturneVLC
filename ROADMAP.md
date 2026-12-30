@@ -27,13 +27,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 
 ### P2
 
-- [ ] P2: Playback speed readout with slower, faster and normal-speed buttons
-  Why: VLC's standard window has speed control, and dark-skin users name it as the thing every skin is missing. skins2 already offers `vlc.faster()`, `vlc.slower()` and the `$R` speed text, but no way back to normal speed.
-  Evidence: VideoLAN forum t=151391 ("Playback speed was exactly what I found missing in a bunch of dark themes"); VLC issue #2412 (no normal-speed action); MPC-HC 2.8.7 speed steps; skins2 `parser/interpreter.cpp` and `utils/var_text.cpp`.
-  Touches: `nocturne/theme.py` (`controls()`), `engine/nocturne-engine.patch` (a `vlc.normalSpeed()` action that sets the playlist's `rate` to 1).
-  Acceptance: the control row shows the current rate (for example "1.50x") with slower and faster buttons, and the reset button returns to 1.00x. Without the engine the reset button is inert and the rest works.
-  Complexity: M
-
 ### P3
 
 - [ ] P3: Skin options the engine stores, starting with a remaining-time toggle

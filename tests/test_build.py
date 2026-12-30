@@ -42,6 +42,19 @@ def test_chapter_buttons_only_for_inputs_with_chapters():
             assert b.get("action") == action and b.get("visible") == "dvd.isActive"
 
 
+def test_speed_readout_lets_clicks_through_to_normal_speed():
+    root = ET.fromstring(build(1.0)["theme.xml"])
+    buttons = {e.get("id"): e for e in root.iter("Button")}
+    texts = {e.get("id"): e for e in root.iter("Text")}
+    for layout in ("library", "library_video", "player", "fsc"):
+        assert buttons[f"{layout}_slower"].get("action") == "vlc.slower()"
+        assert buttons[f"{layout}_faster"].get("action") == "vlc.faster()"
+        reset, rate = buttons[f"{layout}_speed"], texts[f"{layout}_speed_txt"]
+        assert reset.get("action") == "vlc.normalSpeed()"
+        assert rate.get("text") == "$Rx" and rate.get("focus") == "false"
+        assert (rate.get("x"), rate.get("lefttop")) == (reset.get("x"), reset.get("lefttop"))
+
+
 def test_vlt_has_theme_first(tmp_path):
     out = write_vlt(build(1.0), tmp_path / "Nocturne-100.vlt")
     with tarfile.open(out, "r:gz") as tf:

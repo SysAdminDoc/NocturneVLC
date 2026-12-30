@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The control row shows the playback speed between slower and faster buttons, and clicking the speed goes back to normal speed. The engine has a new `vlc.normalSpeed()` action for that; VLC's own skin engine leaves that one click out and keeps the rest. The window's smallest width grew from 760 to 860 pixels (at 100%) so the speed and chapter buttons fit side by side.
 - Previous and next chapter buttons appear in the control row and the fullscreen controls for DVDs and files with chapters, and stay hidden for everything else.
 - Setup writes VLC's plugin cache for the engine folder, so 64-bit programs built on VLC 3 no longer load the engine DLL at startup just to read what it is. Uninstall removes the cache with the rest of the folder.
 - The engine build lists the compiler and MSYS2 package versions it used, in its output and in `TOOLCHAIN.txt` inside the source archive. `--toolchain` builds with another msvcrt mingw-w64 toolchain such as llvm-mingw, and the DLL check reads the PE tables itself, so it works with either.

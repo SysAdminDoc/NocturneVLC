@@ -14,7 +14,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - With VLC's dark mode on (Preferences > Interface > Enable Dark Mode, which the installer turns on), the skin's own popup menus are drawn dark in VLC's dark palette, matching the menus VLC draws. skins2 always left them light. On Windows 11 the engine also asks Windows to draw the menu border dark. The menus size themselves for the monitor they open on, keep highlighted text readable on a light accent color, and go back to standard menus under a Windows contrast theme.
 - Text the skin's font can't show (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and more) is drawn with Windows' own fonts instead of empty boxes.
 - The mouse wheel over the seek bar jumps by VLC's short jump setting (10 seconds unless changed) and follows its reversed wheel option. skins2 moved 5% of the file per notch.
-- Two more actions for skins: `dialogs.extended()` opens Effects and Filters and `dialogs.bookmarks()` opens Bookmarks.
+- Three more actions for skins: `dialogs.extended()` opens Effects and Filters, `dialogs.bookmarks()` opens Bookmarks and `vlc.normalSpeed()` puts playback back at normal speed.
 - The fullscreen controls keep working after a skin change. skins2 unhooked them until VLC restarted.
 
 Any skins2 skin works with it, not just Nocturne.
