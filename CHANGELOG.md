@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Setup writes VLC's plugin cache for the engine folder, so 64-bit programs built on VLC 3 no longer load the engine DLL at startup just to read what it is. Uninstall removes the cache with the rest of the folder.
 - The hidden-desktop capture tool can press key chords like Ctrl+O, and it closes its private desktop when it's done.
 
 ## v0.0.4 - 2026-12-30

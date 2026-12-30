@@ -81,6 +81,10 @@ Source: "..\nocturne\icons\LICENSE"; DestDir: "{app}"; DestName: "Lucide-LICENSE
 Source: "{#Engine}\libnocturne_plugin.dll"; DestDir: "{app}\plugins"; Flags: ignoreversion; Check: EngineWanted
 Source: "{#Engine}\licenses\*"; DestDir: "{app}"; Flags: ignoreversion; Check: EngineWanted
 
+[UninstallDelete]
+; written by VLC's vlc-cache-gen.exe after install (WritePluginCache), so Inno doesn't track it
+Type: files; Name: "{app}\plugins\plugins.dat"
+
 [Registry]
 ; what to put back on uninstall; the values are written by ApplySkin below
 Root: HKCU; Subkey: "Software\NocturneVLC"; Flags: uninsdeletekey
@@ -773,18 +777,52 @@ begin
     Result := 'VLC is still open. Close VLC and run Setup again.';
 end;
 
+{ Without a plugins.dat, every 64-bit libVLC 3 program loads each DLL in a VLC_PLUGIN_PATH folder at startup
+  to read its description. The found VLC's own cache tool writes one for the engine folder. It tries VLC's own
+  plugins folder too, which a per-user Setup can't write, and which is what VLC's installer does anyway. The
+  cache names the VLC version, so after a VLC update libVLC ignores it and scans the folder until Setup runs again. }
+procedure WritePluginCache;
+var
+  CacheGen: String;
+  Code: Integer;
+begin
+  DeleteFile(PluginDir + '\plugins.dat');
+  if VlcExePath = '' then
+  begin
+    Log('VLC is not installed, so the engine folder gets no plugin cache yet');
+    Exit;
+  end;
+  CacheGen := ExtractFilePath(VlcExePath) + 'vlc-cache-gen.exe';
+  if not FileExists(CacheGen) then
+  begin
+    Log('No ' + CacheGen + ', so the engine folder gets no plugin cache');
+    Exit;
+  end;
+  WizardForm.StatusLabel.Caption := 'Writing VLC''s plugin cache...';
+  if Exec(CacheGen, AddQuotes(PluginDir), PluginDir, SW_HIDE, ewWaitUntilTerminated, Code) then
+    Log(Format('vlc-cache-gen exited with %d', [Code]))
+  else
+    Log('vlc-cache-gen did not start: ' + SysErrorMessage(Code));
+  if not FileExists(PluginDir + '\plugins.dat') then
+    Log('No plugins.dat was written; VLC scans the engine folder instead');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
     ApplySkin;
     if EngineOn then
-      AddPluginPath
+    begin
+      AddPluginPath;
+      WritePluginCache;
+    end
     else
     begin
       { an earlier install may have put the engine in for a VLC that has since changed }
       RemovePluginPath;
       DeleteFile(PluginDir + '\' + EngineDll);
+      DeleteFile(PluginDir + '\plugins.dat');
     end;
   end;
 end;

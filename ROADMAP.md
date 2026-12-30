@@ -27,13 +27,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 
 ### P2
 
-- [ ] P2: Write a plugins.dat for the engine folder
-  Why: libvlccore scans every folder in `VLC_PLUGIN_PATH`, so every 64-bit libVLC 3 program (VLC, python-vlc scripts, apps built on libVLC) loads the engine DLL at startup just to read its description when no cache exists.
-  Evidence: `src/modules/bank.c` and `src/libvlc-module.c` (plugins cache) on VLC's 3.0.x branch; python-vlc keeps an existing `VLC_PLUGIN_PATH`; OBS's VLC source loads the installed `libvlc.dll`.
-  Touches: `installer/Nocturne.iss` (run the found VLC's `vlc-cache-gen.exe` on `{app}\plugins` after copying the DLL, skip it when VLC isn't installed yet, and delete `plugins.dat` on uninstall so the folder goes away), `README.md` (say which programs see the variable).
-  Acceptance: after install, `plugins.dat` sits beside `libnocturne_plugin.dll`, a verbose VLC log no longer says it can't read that folder's `plugins.dat`, and VLC still loads the engine. A reinstall regenerates the cache.
-  Complexity: S
-
 - [ ] P2: Playback speed readout with slower, faster and normal-speed buttons
   Why: VLC's standard window has speed control, and dark-skin users name it as the thing every skin is missing. skins2 already offers `vlc.faster()`, `vlc.slower()` and the `$R` speed text, but no way back to normal speed.
   Evidence: VideoLAN forum t=151391 ("Playback speed was exactly what I found missing in a bunch of dark themes"); VLC issue #2412 (no normal-speed action); MPC-HC 2.8.7 speed steps; skins2 `parser/interpreter.cpp` and `utils/var_text.cpp`.
