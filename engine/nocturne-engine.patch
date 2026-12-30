@@ -113,6 +113,23 @@ index 1a65c04..ce6cebd 100644
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
+diff --git a/src/fsc_window.cpp b/src/fsc_window.cpp
+index 00955cc..cfbfe13 100644
+--- a/src/fsc_window.cpp
++++ b/src/fsc_window.cpp
+@@ -72,8 +72,10 @@ FscWindow::FscWindow( intf_thread_t *pIntf, int left, int top,
+ 
+ FscWindow::~FscWindow()
+ {
+-    // unregister Fsc
+-    VoutManager::instance( getIntf())->registerFSC( NULL );
++    // unregister Fsc, unless a new theme's controller already took its place (CmdChangeSkin
++    // deletes the old theme after loading the new one)
++    if( VoutManager::instance( getIntf() )->getFscWindow() == this )
++        VoutManager::instance( getIntf() )->registerFSC( NULL );
+ 
+     VarBool &rFullscreen = VlcProc::instance( getIntf() )->getFullscreenVar();
+     rFullscreen.delObserver( this );
 diff --git a/src/ft2_font.cpp b/src/ft2_font.cpp
 index 2105be8..f5634b7 100644
 --- a/src/ft2_font.cpp
