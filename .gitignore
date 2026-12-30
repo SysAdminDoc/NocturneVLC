@@ -18,6 +18,7 @@ desktop.ini
 *.bak
 
 # local notes
+RESEARCH.md
 CLAUDE.md
 CODEX_CHANGELOG.md
 .claude/
