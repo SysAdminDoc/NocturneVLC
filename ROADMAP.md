@@ -9,7 +9,7 @@
 
 These come from VLC itself. A skin can't change them, so they're listed here instead of in the README.
 
-- The Open File, Open Folder and Change Skin dialogs are Windows' own file dialogs and look the way Windows draws them.
+- The Open File, Open Folder and Change Skin dialogs are Windows' own file dialogs. They follow the Windows app mode, not the skin (dark with the app mode on Dark, seen on a capture 2026-12-30).
 - VLC's dark mode colors its menus and dialogs, and the engine's dark menus copy them: highlights take the Windows accent color, not the skin's orange.
 - The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
@@ -56,9 +56,3 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: README says whether the skin works in VLC 4 nightlies, from a hidden-desktop capture of a current nightly.
   Complexity: S
 
-- [ ] P3: Troubleshooting notes and a media-controls pointer in the README
-  Why: there's no help for the common snags: the engine not loading in a program started before setup, a changed display scale, and the Open dialog's look. People who want the Windows media overlay also have a working plugin to try.
-  Evidence: `installer/Nocturne.iss` (`ChangesEnvironment=yes`; programs keep their old environment until restarted); FlatLaf issue #1063 (the file dialog follows the Windows app mode); spmn/vlc-win10smtc v5.0.0 (GPL-3, needs the Visual C++ runtime).
-  Touches: `README.md`, the file-dialog line under "Limits of VLC skins" in this file.
-  Acceptance: README has a Troubleshooting section covering how to see the engine's lines in Tools > Messages, restarting programs opened before setup, rerunning Setup after a scale change, and a link to vlc-win10smtc. The limits line says whether the file dialogs follow the Windows app mode, checked on a capture.
-  Complexity: S
