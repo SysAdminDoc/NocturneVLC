@@ -280,14 +280,21 @@ index 4b0b286..c7bb413 100644
      /// Get the glyph corresponding to the given code
      Glyph_t &getGlyph( uint32_t code ) const;
 diff --git a/src/os_factory.hpp b/src/os_factory.hpp
-index 3aff7ba..3c2bfad 100644
+index 3aff7ba..537c138 100644
 --- a/src/os_factory.hpp
 +++ b/src/os_factory.hpp
-@@ -133,6 +133,21 @@ public:
+@@ -133,6 +133,28 @@ public:
      /// Get the work area (screen area without taskbars)
      virtual SkinsRect getWorkArea() const = 0;
  
-+    /// Whether a rectangle overlaps any connected monitor
++    /// Work area of the monitor nearest to a rectangle
++    virtual SkinsRect getWorkAreaNear( int x, int y, int width, int height ) const
++    {
++        (void)x; (void)y; (void)width; (void)height;
++        return getWorkArea();
++    }
++
++    /// Whether enough of a window's top edge is on a monitor's work area to drag it by
 +    virtual bool isOnScreen( int x, int y, int width, int height ) const
 +    {
 +        (void)x; (void)y; (void)width; (void)height;
@@ -350,18 +357,70 @@ index 69bbf0f..b34a457 100644
      add_submodule ()
          set_capability( "vout window", 51 )
 diff --git a/src/theme.cpp b/src/theme.cpp
-index 710047e..c943dfb 100644
+index 710047e..a410f87 100644
 --- a/src/theme.cpp
 +++ b/src/theme.cpp
-@@ -24,6 +24,7 @@
+@@ -24,6 +24,8 @@
  
  #include "theme.hpp"
  #include "top_window.hpp"
 +#include "os_factory.hpp"
++#include <algorithm>
  #include <sstream>
  
  
-@@ -79,6 +80,13 @@ void Theme::applyConfig()
+@@ -51,11 +53,50 @@ void Theme::loadConfig()
+     }
+     else
+     {
++        fitToScreen();
+         getWindowManager().showAll( true );
+     }
+ }
+ 
+ 
++void Theme::fitToScreen()
++{
++    // the theme's own size and position assume a big screen; on a small one the controls would
++    // open below the taskbar, so shrink each window as far as its layout allows and move it in
++    OSFactory *pOsFactory = OSFactory::instance( getIntf() );
++    IDmap<TopWindowPtr>::const_iterator it;
++    for( it = m_windows.begin(); it != m_windows.end(); ++it )
++    {
++        TopWindow *pWin = it->second.get();
++        // only the windows that open now; the others (the fullscreen controller) place themselves
++        if( !pWin->getInitialVisibility() )
++            continue;
++        GenericLayout &rLayout = const_cast<GenericLayout &>( pWin->getActiveLayout() );
++        int x = pWin->getLeft(), y = pWin->getTop();
++        int width = rLayout.getWidth(), height = rLayout.getHeight();
++        SkinsRect work = pOsFactory->getWorkAreaNear( x, y, width, height );
++        int fitW = std::max( std::min( width, work.getWidth() ), rLayout.getMinWidth() );
++        int fitH = std::max( std::min( height, work.getHeight() ), rLayout.getMinHeight() );
++        if( fitW != width || fitH != height )
++        {
++            m_windowManager.startResize( rLayout, WindowManager::kResizeSE );
++            m_windowManager.resize( rLayout, fitW, fitH );
++            m_windowManager.stopResize();
++        }
++        int left = std::max( work.getLeft(), std::min( x, work.getRight() - fitW ) );
++        int top = std::max( work.getTop(), std::min( y, work.getBottom() - fitH ) );
++        if( left != x || top != y )
++        {
++            msg_Dbg( getIntf(), "fitting window %s to the screen at %d,%d (%dx%d)",
++                     it->first.c_str(), left, top, fitW, fitH );
++            m_windowManager.startMove( *pWin );
++            m_windowManager.move( *pWin, left, top );
++            m_windowManager.stopMove();
++        }
++    }
++}
++
++
+ void Theme::applyConfig()
+ {
+     msg_Dbg( getIntf(), "Apply saved configuration");
+@@ -79,6 +120,13 @@ void Theme::applyConfig()
              m_windowManager.resize( *pLayout, width, height );
              m_windowManager.stopResize();
          }
@@ -375,7 +434,7 @@ index 710047e..c943dfb 100644
          // Move the window (which incidentally takes care of the anchoring)
          m_windowManager.startMove( *pWin );
          m_windowManager.move( *pWin, x, y );
-@@ -89,6 +97,8 @@ void Theme::applyConfig()
+@@ -89,6 +137,8 @@ void Theme::applyConfig()
      {
         if( (*it).visible )
              m_windowManager.show( *((*it).win) );
@@ -384,7 +443,7 @@ index 710047e..c943dfb 100644
      }
  }
  
-@@ -98,7 +108,7 @@ int Theme::readConfig()
+@@ -98,7 +148,7 @@ int Theme::readConfig()
      msg_Dbg( getIntf(), "reading theme configuration");
  
      // Get config from vlcrc file
@@ -393,7 +452,7 @@ index 710047e..c943dfb 100644
      if( !save || !*save )
      {
          free( save );
-@@ -134,7 +144,11 @@ int Theme::readConfig()
+@@ -134,7 +184,11 @@ int Theme::readConfig()
          layId = buf2.str();
          inStream >> sep;
  
@@ -406,7 +465,7 @@ index 710047e..c943dfb 100644
          if( sep != ']' )
              goto invalid;
  
-@@ -154,6 +168,7 @@ int Theme::readConfig()
+@@ -154,6 +208,7 @@ int Theme::readConfig()
          save.width = width;
          save.height = height;
          save.visible = visible;
@@ -414,7 +473,7 @@ index 710047e..c943dfb 100644
  
          m_saved.push_back( save );
  
-@@ -195,16 +210,28 @@ void Theme::saveConfig()
+@@ -195,16 +250,28 @@ void Theme::saveConfig()
              }
          }
  
@@ -448,10 +507,19 @@ index 710047e..c943dfb 100644
  
  
 diff --git a/src/theme.hpp b/src/theme.hpp
-index f1c65f5..8d270f2 100644
+index f1c65f5..0cdc713 100644
 --- a/src/theme.hpp
 +++ b/src/theme.hpp
-@@ -93,6 +93,7 @@ private:
+@@ -57,6 +57,8 @@ public:
+     int readConfig();
+     void saveConfig();
+     void applyConfig();
++    /// Keep each window inside the work area of its monitor (first run, no saved geometry)
++    void fitToScreen();
+ 
+     GenericBitmap *getBitmapById( const std::string &id ) const;
+     GenericFont *getFontById( const std::string &id ) const;
+@@ -93,6 +95,7 @@ private:
          int width;
          int height;
          int visible;
@@ -537,7 +605,7 @@ index 7a85703..bf15a98 100644
      virtual std::string getAsStringPercent() const;
      /// Return the current time formatted as a time display (h:mm:ss)
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
-index a144d62..e20e77a 100644
+index a144d62..fa0ece1 100644
 --- a/win32/win32_factory.cpp
 +++ b/win32/win32_factory.cpp
 @@ -67,6 +67,11 @@ LRESULT CALLBACK Win32Factory::Win32Proc( HWND hwnd, UINT uMsg,
@@ -552,14 +620,35 @@ index a144d62..e20e77a 100644
      if( hwnd == pFactory->getParentWindow() )
      {
          if( uMsg == WM_SYSCOMMAND )
-@@ -409,6 +414,39 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
+@@ -409,6 +414,60 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
  }
  
  
 +bool Win32Factory::isOnScreen( int x, int y, int width, int height ) const
 +{
++    // the band a title bar sits in has to be on a work area, not just any pixel of the window
++    int band = height < 32 ? height : 32;
++    RECT r = { x, y, x + width, y + band };
++    HMONITOR hmon = MonitorFromRect( &r, MONITOR_DEFAULTTONULL );
++    MONITORINFO mi;
++    mi.cbSize = sizeof( MONITORINFO );
++    RECT seen;
++    if( !hmon || !GetMonitorInfo( hmon, &mi ) || !IntersectRect( &seen, &r, &mi.rcWork ) )
++        return false;
++    int need = width < 120 ? width : 120;
++    return seen.right - seen.left >= need && seen.bottom - seen.top >= band / 2;
++}
++
++
++SkinsRect Win32Factory::getWorkAreaNear( int x, int y, int width, int height ) const
++{
 +    RECT r = { x, y, x + width, y + height };
-+    return MonitorFromRect( &r, MONITOR_DEFAULTTONULL ) != NULL;
++    HMONITOR hmon = MonitorFromRect( &r, MONITOR_DEFAULTTONEAREST );
++    MONITORINFO mi;
++    mi.cbSize = sizeof( MONITORINFO );
++    if( hmon && GetMonitorInfo( hmon, &mi ) )
++        return SkinsRect( mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom );
++    return getWorkArea();
 +}
 +
 +
@@ -593,15 +682,18 @@ index a144d62..e20e77a 100644
                                     int* p_width, int* p_height ) const
  {
 diff --git a/win32/win32_factory.hpp b/win32/win32_factory.hpp
-index 62cd20a..0f9e29e 100644
+index 62cd20a..37b5ac8 100644
 --- a/win32/win32_factory.hpp
 +++ b/win32/win32_factory.hpp
-@@ -112,6 +112,14 @@ public:
+@@ -112,6 +112,17 @@ public:
      /// Get the work area (screen area without taskbars)
      virtual SkinsRect getWorkArea() const;
  
 +    /// Whether a rectangle overlaps any connected monitor
 +    virtual bool isOnScreen( int x, int y, int width, int height ) const;
++
++    /// Work area of the monitor nearest to a rectangle
++    virtual SkinsRect getWorkAreaNear( int x, int y, int width, int height ) const;
 +
 +    /// Get the work area of the monitor showing a window
 +    virtual void getMonitorWorkArea( const GenericWindow &rWindow,
