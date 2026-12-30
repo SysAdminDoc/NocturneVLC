@@ -62,7 +62,8 @@ def _tabular_digits(f: TTFont) -> None:
         raise RuntimeError("font has no tnum substitutions")
     for table in f["cmap"].tables:
         for cp, glyph in list(table.cmap.items()):
-            if glyph in mapping:
+            # the hyphen keeps its own width: in the time left ("-01:22") a digit-wide cell reads as "- 01:22"
+            if glyph in mapping and cp != 0x2D:
                 table.cmap[cp] = mapping[glyph]
 
 

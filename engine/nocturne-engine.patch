@@ -85,10 +85,81 @@ index 39700c8..e201012 100644
                     m_pParent->m_rWindow.getLeft();
      int yNewTop = pEvtMotion->getYPos() - m_pParent->m_yPos +
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
-index d4e6044..2924b83 100644
+index d4e6044..f250c86 100644
 --- a/parser/interpreter.cpp
 +++ b/parser/interpreter.cpp
-@@ -65,6 +65,8 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -44,6 +44,70 @@
+ #include "../src/vlcproc.hpp"
+ 
+ #include <new>
++#include <sstream>
++
++/* Nocturne: skin options the engine keeps. "option.<name>" in a visible or state expression reads one,
++ * "option.toggle(<name>)" flips it, and the names that are on are saved, space separated, in the
++ * nocturne-options setting. "engine.isLoaded" is always true, so a skin can hide fallbacks meant for VLC's
++ * own skin engine, which resolves neither name and shows every control that uses one. */
++namespace
++{
++std::string optionList( intf_thread_t *pIntf )
++{
++    char *psz = var_InheritString( pIntf, "nocturne-options" );
++    std::string list( psz ? psz : "" );
++    free( psz );
++    return list;
++}
++
++VarBool *optionVar( intf_thread_t *pIntf, const std::string &rToken )
++{
++    VarManager *pVarManager = VarManager::instance( pIntf );
++    VarBool *pVar = (VarBool*)pVarManager->getVar( rToken, "bool" );
++    if( pVar )
++        return pVar;
++    VarBoolImpl *pNew = new VarBoolImpl( pIntf );
++    if( rToken == "engine.isLoaded" )
++        pNew->set( true );
++    else
++    {
++        std::istringstream in( optionList( pIntf ) );
++        std::string word;
++        while( in >> word )
++            if( word == rToken.substr( 7 ) )
++                pNew->set( true );
++    }
++    pVarManager->registerVar( VariablePtr( pNew ), rToken );
++    return pNew;
++}
++
++class CmdToggleOption: public CmdGeneric
++{
++public:
++    CmdToggleOption( intf_thread_t *pIntf, const std::string &rName ):
++        CmdGeneric( pIntf ), m_name( rName ) { }
++    virtual ~CmdToggleOption() { }
++
++    virtual void execute()
++    {
++        VarBoolImpl *pVar = (VarBoolImpl*)optionVar( getIntf(), "option." + m_name );
++        pVar->set( !pVar->get() );
++        std::istringstream in( optionList( getIntf() ) );
++        std::string word, list;
++        while( in >> word )
++            if( word != m_name )
++                list += ( list.empty() ? "" : " " ) + word;
++        if( pVar->get() )
++            list += ( list.empty() ? "" : " " ) + m_name;
++        config_PutPsz( getIntf(), "nocturne-options", list.c_str() );
++    }
++
++    virtual std::string getType() const { return "toggle option"; }
++
++private:
++    std::string m_name;
++};
++}
+ 
+ 
+ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -65,6 +129,8 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "dialogs.messages()", CmdDlgMessages )
      REGISTER_CMD( "dialogs.prefs()", CmdDlgPrefs )
      REGISTER_CMD( "dialogs.fileInfo()", CmdDlgFileInfo )
@@ -97,7 +168,7 @@ index d4e6044..2924b83 100644
      REGISTER_CMD( "dialogs.streamingWizard()", CmdDlgStreamingWizard )
  
      REGISTER_CMD( "dialogs.popup()", CmdDlgShowPopupMenu )
-@@ -99,6 +101,7 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -99,6 +165,7 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "vlc.stop()", CmdStop )
      REGISTER_CMD( "vlc.faster()", CmdFaster )
      REGISTER_CMD( "vlc.slower()", CmdSlower )
@@ -105,6 +176,30 @@ index d4e6044..2924b83 100644
      REGISTER_CMD( "vlc.mute()", CmdMute )
      REGISTER_CMD( "vlc.volumeUp()", CmdVolumeUp )
      REGISTER_CMD( "vlc.volumeDown()", CmdVolumeDown )
+@@ -325,6 +392,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
+             }
+         }
+     }
++    else if( rAction.compare( 0, 14, "option.toggle(" ) == 0 && rAction.size() > 15 &&
++             rAction[rAction.size() - 1] == ')' )
++    {
++        // 14 is the size of "option.toggle("
++        pCommand = new CmdToggleOption( getIntf(), rAction.substr( 14, rAction.size() - 15 ) );
++    }
+ 
+     if( pCommand )
+     {
+@@ -486,6 +559,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
+                     return NULL;
+                 }
+             }
++            else if( token.compare( 0, 7, "option." ) == 0 || token == "engine.isLoaded" )
++            {
++                varStack.push_back( optionVar( getIntf(), token ) );
++            }
+             else
+             {
+                 msg_Err( getIntf(), "cannot resolve boolean variable: %s",
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
 index 465e310..b2d2afc 100644
 --- a/src/dialogs.cpp
@@ -351,10 +446,10 @@ index 3aff7ba..17e8ee9 100644
      virtual void getMousePos( int &rXPos, int &rYPos ) const = 0;
  
 diff --git a/src/skin_main.cpp b/src/skin_main.cpp
-index 69bbf0f..b34a457 100644
+index 69bbf0f..434a7b6 100644
 --- a/src/skin_main.cpp
 +++ b/src/skin_main.cpp
-@@ -514,29 +514,19 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
+@@ -514,29 +514,22 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
  vlc_module_begin ()
      set_category( CAT_INTERFACE )
      set_subcategory( SUBCAT_INTERFACE_MAIN )
@@ -383,6 +478,9 @@ index 69bbf0f..b34a457 100644
 -    set_shortname( N_("Skins"))
 -    set_description( N_("Skinnable Interface") )
 -    set_capability( "interface", 30 )
++    add_string( "nocturne-options", "", N_("Skin options"),
++                N_("Names of the skin options that are on, separated by spaces."), true )
++        change_private ()
 +    set_shortname( N_("Nocturne"))
 +    set_description( N_("Nocturne skinnable interface (skins2 with Windows fixes)") )
 +    /* one above skins2, so "skins2" and "skins" pick this engine while it is installed; VLC's

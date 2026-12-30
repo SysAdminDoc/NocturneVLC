@@ -28,13 +28,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 
 ### P3
 
-- [ ] P3: Skin options the engine stores, starting with a remaining-time toggle
-  Why: VLC's standard window and mpv's ModernX switch the total time to time remaining on a click, but a skins2 Text control can't take a click and skins only see VLC's own states.
-  Evidence: skins2 `share/skins2/skin.dtd` (Text has no action) and `utils/var_text.cpp` (`$L` is time remaining); ModernX README.
-  Touches: `engine/nocturne-engine.patch` (named boolean variables with toggle actions, saved in `vlcrc`), `nocturne/theme.py` (the time labels).
-  Acceptance: clicking the total time shows the time remaining with a minus sign and the choice survives a restart. Without the engine the total time shows as now.
-  Complexity: M
-
 - [ ] P3: Advanced controls for snapshot, record and frame step
   Why: VLC's View > Advanced Controls has these, recent skins (Hind) ship snapshot and record buttons, and skins2 already has the actions.
   Evidence: skins2 `vlc.snapshot()`, `vlc.toggleRecord()`, `vlc.nextFrame()`, `vlc.canRecord`, `vlc.isRecording` (`parser/interpreter.cpp`, `src/vlcproc.cpp`); Reddit post for the Hind skin ("quick snapshot/record buttons").

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Clicking the total time switches it to the time left, and the choice is kept across restarts. The engine stores skin options like this one in a new `nocturne-options` setting, with `option.<name>` and `option.toggle(<name>)` for skins. VLC's own skin engine keeps showing the total time.
+- The minus sign in times keeps its own width, so the time left reads "-01:22" without a gap.
 - After a skin change made while a video plays fullscreen, the engine moves the fullscreen controls over the video. Before, the new skin left them placed for the main monitor.
 - The engine's maximize code now uses the same method name as VLC's master branch (commit 17aa8336), and window edge snapping uses the work area of the monitor the window is on, as upstream does.
 - The volume wedge has a gap at its middle that marks 100%. VLC's skin volume runs to 200%, so a half-full wedge used to look like half volume.

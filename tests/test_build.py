@@ -57,6 +57,21 @@ def test_speed_readout_lets_clicks_through_to_normal_speed():
         assert (rate.get("x"), rate.get("lefttop")) == (reset.get("x"), reset.get("lefttop"))
 
 
+def test_time_left_toggle_falls_back_to_total_time_without_the_engine():
+    root = ET.fromstring(build(1.25)["theme.xml"])
+    ids = [e.get("id") for e in root.iter() if e.get("id")]  # document order is drawing order
+    byid = {e.get("id"): e for e in root.iter() if e.get("id")}
+    for p in ("library", "library_video", "player", "fsc_fsc"):
+        for tag in ("show_rem", "show_len"):
+            assert byid[f"{p}_t_{tag}"].get("action") == "option.toggle(remaining)"
+        assert byid[f"{p}_t_rem"].get("text") == "-$l"
+        assert byid[f"{p}_t_rem_cover"].get("visible") == "not engine.isLoaded"
+        # stock skins2 shows everything that names an option, so later controls must cover the time left
+        # while playing and the total time while stopped
+        order = [ids.index(f"{p}_t_{s}") for s in ("rem", "rem_cover", "len", "len0_cover", "len0")]
+        assert order == sorted(order)
+
+
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
     b = Build(scale)

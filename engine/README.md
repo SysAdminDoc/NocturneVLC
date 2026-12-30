@@ -15,6 +15,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - Text the skin's font can't show (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and more) is drawn with Windows' own fonts instead of empty boxes.
 - The mouse wheel over the seek bar jumps by VLC's short jump setting (10 seconds unless changed) and follows its reversed wheel option. skins2 moved 5% of the file per notch.
 - Three more actions for skins: `dialogs.extended()` opens Effects and Filters, `dialogs.bookmarks()` opens Bookmarks and `vlc.normalSpeed()` puts playback back at normal speed.
+- Skin options that stay set across restarts. `option.<name>` works in a control's `visible` or `state` like any of VLC's own names, `option.toggle(<name>)` flips it, and the engine keeps the names that are on in the private `nocturne-options` setting. `engine.isLoaded` is always true. VLC's own skin engine resolves none of these names and shows every control that uses one, so a skin can give it a fallback by drawing an opaque control over it later in the layout, visible on `not engine.isLoaded`. Nocturne uses `option.remaining` for the time left.
 - The fullscreen controls keep working after a skin change. skins2 unhooked them until VLC restarted.
 
 Any skins2 skin works with it, not just Nocturne.

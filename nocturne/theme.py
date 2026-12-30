@@ -500,10 +500,29 @@ class Build:
                              visible="not vlc.isStopped"))
         out.append(self.text(f"{L}{prefix}_t_now0", x + P(16), ty_ph, tw, "--:--", "f_time_ph", C.TEXT_3, la,
                              visible="vlc.isStopped"))
-        out.append(self.text(f"{L}{prefix}_t_len", x + W - P(16) - tw, ty, tw, "$d", "f_time", C.TEXT_2, ra,
-                             align="right", visible="not vlc.isStopped"))
-        out.append(self.text(f"{L}{prefix}_t_len0", x + W - P(16) - tw, ty_ph, tw, "--:--", "f_time_ph", C.TEXT_3,
-                             ra,
+        # Total time, or time left when the engine's "remaining" option is on; a click on it switches. VLC's own
+        # skin engine resolves neither option.* nor engine.isLoaded and shows every control that uses one, so the
+        # order below leaves it on the total time: it drops the buttons (unknown action), the time-left text sits
+        # under a cover only it shows, and the stopped placeholder covers the total time it then shows as well.
+        right = x + W - P(16)
+        rw = P(62)  # "-1:23:45" in the tabular time font
+        flat = self.flat_button("btn_time", tw + P(10), P(24))
+        for tag, vis, tip in (("show_rem", "not option.remaining", "Show Time Left"),
+                              ("show_len", "option.remaining", "Show Total Time")):
+            out.append(self.button(f"{L}{prefix}_t_{tag}", right - tw - P(4), round(cy - P(12)), flat,
+                                   "option.toggle(remaining)", tip, ra, visible=f"not vlc.isStopped and {vis}"))
+        out.append(self.text(f"{L}{prefix}_t_rem", right - rw, ty, rw, "-$l", "f_time", C.TEXT_2, ra,
+                             align="right", visible="not vlc.isStopped and option.remaining"))
+        cover_y = ty - P(2)
+        out.append(self.image(f"{L}{prefix}_t_rem_cover", right - rw, cover_y,
+                              self.bmp("time_cover_rem", Canvas(rw, P(20), C.CONTROLS_BG).image()), ra,
+                              visible="not engine.isLoaded"))
+        out.append(self.text(f"{L}{prefix}_t_len", right - tw, ty, tw, "$d", "f_time", C.TEXT_2, ra,
+                             align="right", visible="not vlc.isStopped and not option.remaining"))
+        out.append(self.image(f"{L}{prefix}_t_len0_cover", right - tw, cover_y,
+                              self.bmp("time_cover", Canvas(tw, P(20), C.CONTROLS_BG).image()), ra,
+                              visible="vlc.isStopped"))
+        out.append(self.text(f"{L}{prefix}_t_len0", right - tw, ty_ph, tw, "--:--", "f_time_ph", C.TEXT_3, ra,
                              align="right", visible="vlc.isStopped"))
         sx = x + P(80)
         length = W - 2 * P(80)
