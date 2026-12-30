@@ -72,6 +72,27 @@ def test_time_left_toggle_falls_back_to_total_time_without_the_engine():
         assert order == sorted(order)
 
 
+def test_advanced_controls_toggle_from_the_view_menu_and_fit_at_the_smallest_width():
+    b = Build(1.0)
+    root = ET.fromstring(b.theme_xml())
+    ids = [e.get("id") for e in root.iter() if e.get("id")]
+    byid = {e.get("id"): e for e in root.iter() if e.get("id")}
+    view = [e for e in root.iter("PopupMenu") if e.get("id") == "menu_view"][0]
+    assert list(view)[-1].get("action") == "option.toggle(advanced)"  # engine-only items go last
+    assert "fsc_rec" not in byid
+    for p in ("library", "library_video", "player"):
+        assert byid[f"{p}_rec"].get("action1") == "vlc.toggleRecord()"
+        assert byid[f"{p}_snap"].get("action") == "vlc.snapshot()"
+        assert byid[f"{p}_frame"].get("action") == "vlc.nextFrame()"
+        assert all(byid[f"{p}_{c}"].get("visible") == "option.advanced" for c in ("rec", "snap", "frame"))
+        assert byid[f"{p}_adv_cover"].get("visible") == "not engine.isLoaded"
+        assert ids.index(f"{p}_adv_cover") > ids.index(f"{p}_frame")
+        # right-anchored controls move left by the width the window loses
+        rec_left = int(byid[f"{p}_rec"].get("x")) - (b.W - b.MIN_W)
+        chapters_right = int(byid[f"{p}_ch_next"].get("x")) + b.P(36)
+        assert rec_left >= chapters_right + b.P(8)
+
+
 @pytest.mark.parametrize("scale", [1.0, 1.25])
 def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
     b = Build(scale)

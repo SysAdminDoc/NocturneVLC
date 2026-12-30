@@ -15,7 +15,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
-- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays.
+- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed and the total time doesn't switch to the time left, for the same reason.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
@@ -27,13 +27,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
 ### P2
 
 ### P3
-
-- [ ] P3: Advanced controls for snapshot, record and frame step
-  Why: VLC's View > Advanced Controls has these, recent skins (Hind) ship snapshot and record buttons, and skins2 already has the actions.
-  Evidence: skins2 `vlc.snapshot()`, `vlc.toggleRecord()`, `vlc.nextFrame()`, `vlc.canRecord`, `vlc.isRecording` (`parser/interpreter.cpp`, `src/vlcproc.cpp`); Reddit post for the Hind skin ("quick snapshot/record buttons").
-  Touches: `nocturne/theme.py` (`controls()`, View menu entry), the engine option from the item above.
-  Acceptance: View > Advanced Controls shows and hides the three buttons. Snapshot writes an image to VLC's snapshot folder, and the record button lights while recording.
-  Complexity: M (after the engine options item)
 
 - [ ] P3: True-black (AMOLED) palette variant
   Why: OLED owners ask for pure black instead of dark gray, and other recent skins ship it.

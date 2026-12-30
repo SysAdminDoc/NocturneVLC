@@ -107,7 +107,7 @@ const
   NoValue = '<none>';
   SPI_GETWORKAREA = $30;
   { the smallest main window at 100% (MIN_W, MIN_H in nocturne/theme.py) }
-  MinWidth = 860;
+  MinWidth = 980;
   MinHeight = 624;
   { where and how big the main window opens at 100% (the main window in nocturne/theme.py) }
   MainX = 120;

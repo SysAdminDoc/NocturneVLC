@@ -51,8 +51,8 @@ class Build:
         # main window geometry (pixels at this scale)
         self.W, self.H = P(1040), P(680)
         # smallest size of every main layout; installer/Nocturne.iss sizes the skin to fit it on screen
-        # the control row needs 850 when the chapter buttons and the speed controls both show
-        self.MIN_W, self.MIN_H = P(860), P(624)
+        # the control row needs 975 when the chapter buttons, the advanced controls and the speed controls all show
+        self.MIN_W, self.MIN_H = P(980), P(624)
         self.TB, self.MB = P(36), P(32)
         self.CT = self.TB + self.MB
         self.SEEK, self.CTRL = P(30), P(52)
@@ -693,6 +693,32 @@ class Build:
         out.append(self.text(f"{L}_speed_txt", rx, self.text_y("f_time", y0 + CTRL / 2), rw, "$Rx", "f_time",
                              C.TEXT_2, ranchor, align="center", focus="false"))
         out.append(self.button(f"{L}_faster", fx, by, faster, "vlc.faster()", "Faster", ranchor))
+        if not fsc:
+            out += self.advanced_controls(L, rx - b, by, y0, div, ranchor)
+        return out
+
+    def advanced_controls(self, L, right, by, y0, div, ranchor) -> list[str]:
+        """Record, snapshot and next frame left of the speed group, shown by View > Advanced Controls (the
+        engine's "advanced" option). VLC's own skin engine shows anything naming an option, so a cover only it
+        shows hides them there."""
+        P, CTRL = self.P, self.CTRL
+        b = P(36)
+        adv = "option.advanced"
+        adx = right - P(10)
+        fx = adx - P(12) - b
+        sx, rx = fx - b, fx - 2 * b
+        rec_off = self.icon_button("btn_rec", self.lucide("circle-dot"), b)
+        rec_on = self.icon_button("btn_rec_on", self.lucide("circle-dot"), b, color=C.ACCENT, hover_color=C.ACCENT_HOVER)
+        snap = self.icon_button("btn_snap", self.lucide("camera"), b)
+        frame = self.icon_button("btn_frame", self.lucide("step-forward"), b)
+        out = [self.checkbox(f"{L}_rec", rx, by, rec_off, rec_on, "vlc.isRecording", "vlc.toggleRecord()",
+                             "vlc.toggleRecord()", "Record", "Stop Recording", ranchor, visible=adv),
+               self.button(f"{L}_snap", sx, by, snap, "vlc.snapshot()", "Take Snapshot", ranchor, visible=adv),
+               self.button(f"{L}_frame", fx, by, frame, "vlc.nextFrame()", "Next Frame", ranchor, visible=adv),
+               self.image(f"{L}_div5", adx, y0 + (CTRL - P(20)) // 2, div, ranchor, visible=adv)]
+        cw = adx + 1 - rx
+        out.append(self.image(f"{L}_adv_cover", rx, by, self.bmp("adv_cover", Canvas(cw, b, C.CONTROLS_BG).image()),
+                              ranchor, visible="not engine.isLoaded"))
         return out
 
     def edges(self, L: str, mode: str) -> list[str]:
@@ -881,7 +907,9 @@ class Build:
             menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
                                ("Hide Playlist", "main.setLayout(player)"), None,
                                ("Fullscreen", "vlc.fullscreen()"), ("Always on Top", "vlc.onTop()"), None,
-                               ("Equalizer", "eq.show()"), ("Change Skin...", "dialogs.changeSkin()")]),
+                               ("Equalizer", "eq.show()"), ("Change Skin...", "dialogs.changeSkin()"),
+                               # engine only, so it stays last (VLC's own skin engine drops it)
+                               ("Advanced Controls", "option.toggle(advanced)")]),
         ]
 
     def theme_xml(self) -> str:

@@ -2,12 +2,13 @@
 
 ## Unreleased
 
+- View > Advanced Controls shows record, snapshot and next-frame buttons beside the speed controls, as in VLC's standard window. The record button lights up while recording, and the choice is kept across restarts. The window's smallest width grew from 760 to 980 pixels (at 100%) so these, the speed controls and the chapter buttons all fit.
 - Clicking the total time switches it to the time left, and the choice is kept across restarts. The engine stores skin options like this one in a new `nocturne-options` setting, with `option.<name>` and `option.toggle(<name>)` for skins. VLC's own skin engine keeps showing the total time.
 - The minus sign in times keeps its own width, so the time left reads "-01:22" without a gap.
 - After a skin change made while a video plays fullscreen, the engine moves the fullscreen controls over the video. Before, the new skin left them placed for the main monitor.
 - The engine's maximize code now uses the same method name as VLC's master branch (commit 17aa8336), and window edge snapping uses the work area of the monitor the window is on, as upstream does.
 - The volume wedge has a gap at its middle that marks 100%. VLC's skin volume runs to 200%, so a half-full wedge used to look like half volume.
-- The control row shows the playback speed between slower and faster buttons, and clicking the speed goes back to normal speed. The engine has a new `vlc.normalSpeed()` action for that; VLC's own skin engine leaves that one click out and keeps the rest. The window's smallest width grew from 760 to 860 pixels (at 100%) so the speed and chapter buttons fit side by side.
+- The control row shows the playback speed between slower and faster buttons, and clicking the speed goes back to normal speed. The engine has a new `vlc.normalSpeed()` action for that. VLC's own skin engine leaves that one click out and keeps the rest.
 - Previous and next chapter buttons appear in the control row and the fullscreen controls for DVDs and files with chapters, and stay hidden for everything else.
 - Setup writes VLC's plugin cache for the engine folder, so 64-bit programs built on VLC 3 no longer load the engine DLL at startup just to read what it is. Uninstall removes the cache with the rest of the folder.
 - The engine build lists the compiler and MSYS2 package versions it used, in its output and in `TOOLCHAIN.txt` inside the source archive. `--toolchain` builds with another msvcrt mingw-w64 toolchain such as llvm-mingw, and the DLL check reads the PE tables itself, so it works with either.
