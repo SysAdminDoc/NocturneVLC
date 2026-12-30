@@ -25,6 +25,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - The ten-band equalizer with preamp and an on/off switch.
 - Floating controls in fullscreen.
 - Loop all, loop one and shuffle, lit orange when they're on.
+- Previous and next chapter buttons that show up for DVDs and files with chapters.
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
 - Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp.

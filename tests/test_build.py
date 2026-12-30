@@ -33,6 +33,15 @@ def test_every_reference_resolves(scale):
             assert int(s.get("height")) == max(y for _, y in pts) + 1, s.get("id")
 
 
+def test_chapter_buttons_only_for_inputs_with_chapters():
+    root = ET.fromstring(build(1.25)["theme.xml"])
+    buttons = {e.get("id"): e for e in root.iter("Button")}
+    for layout in ("library", "library_video", "player", "fsc"):
+        for side, action in (("prev", "dvd.previousChapter()"), ("next", "dvd.nextChapter()")):
+            b = buttons[f"{layout}_ch_{side}"]
+            assert b.get("action") == action and b.get("visible") == "dvd.isActive"
+
+
 def test_vlt_has_theme_first(tmp_path):
     out = write_vlt(build(1.0), tmp_path / "Nocturne-100.vlt")
     with tarfile.open(out, "r:gz") as tf:

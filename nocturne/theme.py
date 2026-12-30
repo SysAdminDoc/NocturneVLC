@@ -607,6 +607,16 @@ class Build:
         out.append(self.checkbox(f"{L}_shuffle", lx + P(36), by, sh_off, sh_on, "playlist.isRandom",
                                  "playlist.setRandom(true)", "playlist.setRandom(false)", "Shuffle", "Shuffle Off",
                                  anchor))
+        # chapters, for any input that has them (discs, chaptered MKV and MP4); skins2 sets dvd.isActive from
+        # the input's chapter count
+        cdx = lx + P(82)
+        out.append(self.image(f"{L}_div3", cdx, y0 + (CTRL - P(20)) // 2, div, anchor, visible="dvd.isActive"))
+        ch_prev = self.icon_button("btn_ch_prev", self.lucide("chevrons-left"), b)
+        ch_next = self.icon_button("btn_ch_next", self.lucide("chevrons-right"), b)
+        out.append(self.button(f"{L}_ch_prev", cdx + P(12), by, ch_prev, "dvd.previousChapter()", "Previous Chapter",
+                               anchor, visible="dvd.isActive"))
+        out.append(self.button(f"{L}_ch_next", cdx + P(48), by, ch_next, "dvd.nextChapter()", "Next Chapter",
+                               anchor, visible="dvd.isActive"))
         # volume, right aligned
         lw, hw = P(92), P(18) | 1
         wx = W - P(16) - lw

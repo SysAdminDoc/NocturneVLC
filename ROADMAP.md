@@ -34,13 +34,6 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Acceptance: the control row shows the current rate (for example "1.50x") with slower and faster buttons, and the reset button returns to 1.00x. Without the engine the reset button is inert and the rest works.
   Complexity: M
 
-- [ ] P2: Chapter buttons for discs and chaptered files
-  Why: VLC's standard window shows chapter navigation when the media has chapters. skins2 has the actions and a matching state, and Nocturne uses neither.
-  Evidence: skins2 `dvd.previousChapter()`, `dvd.nextChapter()`, `dvd.rootMenu()` (`parser/interpreter.cpp`); `dvd.isActive` is true for any input with chapters (`src/vlcproc.cpp:525`); ModernX and uosc chapter navigation.
-  Touches: `nocturne/theme.py` (`controls()`, two Lucide icons), `nocturne/icons/`.
-  Acceptance: with a chaptered MKV or a DVD, previous and next chapter buttons appear in the control row and jump chapters; with a plain file they're hidden.
-  Complexity: S
-
 ### P3
 
 - [ ] P3: Skin options the engine stores, starting with a remaining-time toggle
