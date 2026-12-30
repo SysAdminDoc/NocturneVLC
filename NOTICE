@@ -22,8 +22,8 @@ Nocturne engine (engine/, installed as libnocturne_plugin.dll)
   GNU General Public License version 2 or later, see engine/COPYING. Each release attaches the complete
   source of its DLL as NocturneVLC-<version>-engine-source.tar.xz.
   The DLL is statically linked with:
-    FreeType 2.14.1 (https://freetype.org). Portions of this software are copyright (c) 2025 The
-    FreeType Project (www.freetype.org). All rights reserved. Used under the FreeType License.
+    FreeType 2.15.0 (https://freetype.org), copyright The FreeType Project, used under the GNU General
+    Public License version 2, one of the two licenses FreeType offers (see FreeType-LICENSE.txt).
     GNU FriBidi 1.0.18 (https://github.com/fribidi/fribidi), GNU Lesser General Public License 2.1.
     The mingw-w64 runtime and winpthreads (https://www.mingw-w64.org), under their own notices.
     GCC's libstdc++ and libgcc, under the GPL 3 with the GCC Runtime Library Exception.

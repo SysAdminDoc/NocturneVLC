@@ -64,6 +64,10 @@ FinishedHeadingLabel=Nocturne is ready
 FinishedLabelNoIcons=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC's own look, uninstall Nocturne for VLC from Settings > Apps.
 FinishedLabel=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC's own look, uninstall Nocturne for VLC from Settings > Apps.
 
+[InstallDelete]
+; v0.0.3 credited FreeType under the FTL; the engine takes its GPL 2 option now (FreeType-LICENSE.txt)
+Type: files; Name: "{app}\FreeType-FTL.txt"
+
 [Files]
 Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(100)
 Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SizeIs(125)

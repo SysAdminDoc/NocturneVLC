@@ -32,7 +32,7 @@ If the plugin can't load, VLC falls back to its own skins2 and the skin still wo
 py tools/build_engine.py
 ```
 
-The script downloads the VLC 3.0.24, FreeType 2.14.1 and GNU FriBidi 1.0.18 source tarballs and checks them against pinned SHA-256 sums. Then it applies the patch, builds FreeType, and links everything into one DLL that imports only Windows' own DLLs, msvcrt and libvlccore. It needs git and [MSYS2](https://www.msys2.org) with these packages:
+The script downloads the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 source tarballs and checks them against pinned SHA-256 sums. Then it applies the patch, builds FreeType, and links everything into one DLL that imports only Windows' own DLLs, msvcrt and libvlccore. It needs git and [MSYS2](https://www.msys2.org) with these packages:
 
 ```
 pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-fribidi
@@ -42,4 +42,4 @@ Output goes to `build/engine/out`. `tools/release.py` runs this build and puts t
 
 ## License
 
-The engine is VideoLAN's skins2 code with changes, so it's under the GNU GPL version 2 or later, like VLC itself. FreeType is used under the FreeType License and GNU FriBidi under the LGPL 2.1. The rest of Nocturne stays MIT. Every release attaches `engine-source.tar.xz` with the complete source the DLL was built from: the patched VLC files, this folder, the build script and the FreeType and FriBidi tarballs.
+The engine is VideoLAN's skins2 code with changes, so it's under the GNU GPL version 2 or later, like VLC itself. FreeType offers two licenses, and the engine takes its GPL version 2 option, since the FreeType License doesn't mix with GPL 2. GNU FriBidi is under the LGPL 2.1. The rest of Nocturne stays MIT. Every release attaches `engine-source.tar.xz` with the complete source the DLL was built from: the patched VLC files, this folder, the build script and the FreeType and FriBidi tarballs.

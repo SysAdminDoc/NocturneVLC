@@ -39,8 +39,9 @@ VLC_VERSION = "3.0.24"
 SOURCES = {
     "vlc": (f"https://download.videolan.org/pub/videolan/vlc/{VLC_VERSION}/vlc-{VLC_VERSION}.tar.xz",
             "e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf"),
-    "freetype": ("https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
-                 "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc"),
+    # signed by Werner Lemberg's key E306 7470 7856 409F F194 8010 BE6C 3AAC 63AD 8E3F, like 2.14.1 before it
+    "freetype": ("https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
+                 "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5"),
     # the static library is MSYS2's mingw-w64-x86_64-fribidi 1.0.18 (built from this tarball, unpatched);
     # the tarball goes into the source archive
     "fribidi": ("https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
@@ -50,8 +51,12 @@ VLC_FILES = {"COPYING", "compat/realpath.c", "src/libvlccore.sym"}
 VLC_TREES = ("include/", "modules/gui/skins2/")
 SYSTEM_LIBS = ["oleaut32", "winspool", "winmm", "shell32", "advapi32", "gdi32", "comdlg32", "ole32", "uuid",
                "comctl32", "msimg32", "user32", "kernel32"]
-# the only DLLs the plugin may import besides Windows' own: VLC ships no compiler runtime
-ALLOWED_LIB_IMPORTS = {"libvlccore.dll"}
+# every DLL the plugin may import: the Windows libraries it links, msvcrt and libvlccore. VLC ships no
+# compiler runtime, so anything else (libstdc++, libgcc, libwinpthread) would fail to load
+ALLOWED_IMPORTS = ({"libvlccore.dll", "msvcrt.dll", "winspool.drv"}
+                   | {f"{n}.dll" for n in SYSTEM_LIBS if n not in ("winspool", "uuid")})
+# the MSYS2 package the static FriBidi comes from, which must match the tarball in the source archive
+FRIBIDI_PACKAGE = "mingw-w64-x86_64-fribidi-1.0.18-1"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -82,6 +87,11 @@ def msys_root() -> Path:
     if missing:
         raise SystemExit(f"Missing {', '.join(p.name for p in missing)} under {root}. Install MSYS2 and the "
                          "packages listed at the top of tools/build_engine.py, or set MSYS2_ROOT.")
+    if not (root / "var" / "lib" / "pacman" / "local" / FRIBIDI_PACKAGE).is_dir():
+        have = sorted(p.name for p in (root / "var" / "lib" / "pacman" / "local").glob("mingw-w64-x86_64-fribidi-*"))
+        raise SystemExit(f"The engine links MSYS2's FriBidi and ships the fribidi-1.0.18 tarball as its source, "
+                         f"so it needs {FRIBIDI_PACKAGE}; this MSYS2 has {', '.join(have) or 'none'}. Install that "
+                         "package, or move the fribidi pin in SOURCES and FRIBIDI_PACKAGE to the installed version.")
     if not shutil.which("git"):
         raise SystemExit("git not found on PATH (the build applies the engine patch with git apply).")
     return root
@@ -144,10 +154,12 @@ def read_member(tar_path: Path, suffix: str) -> bytes:
 
 
 def build_freetype(tar_path: Path, root: Path, jobs: int) -> Path:
-    prefix = WORK / "freetype-install"
+    # named after the tarball, so a new FreeType pin never reuses the last one's library
+    name = tar_path.name.removesuffix(".tar.xz")
+    prefix = WORK / f"{name}-install"
     if (prefix / "lib" / "libfreetype.a").is_file():
         return prefix
-    src_root, build = WORK / "freetype-src", WORK / "freetype-build"
+    src_root, build = WORK / f"{name}-src", WORK / f"{name}-build"
     for d in (src_root, build):
         if d.exists():
             shutil.rmtree(d)
@@ -232,10 +244,11 @@ def check_dll(dll: Path, root: Path) -> None:
     """VLC loads only a plugin with its 3.0 entry point, and has no compiler runtime DLLs to lend."""
     dump = run([root / "mingw64" / "bin" / "objdump.exe", "-p", dll], env=tool_env(root)).stdout
     imports = {line.split("DLL Name:")[1].strip().lower() for line in dump.splitlines() if "DLL Name:" in line}
-    stray = {d for d in imports if d.startswith("lib") and d not in ALLOWED_LIB_IMPORTS}
+    stray = imports - ALLOWED_IMPORTS
     if stray:
-        raise SystemExit(f"{dll.name} imports {', '.join(sorted(stray))}, which VLC doesn't ship")
-    if "libvlccore.dll" not in imports or "vlc_entry__3_0_0f" not in dump:
+        raise SystemExit(f"{dll.name} imports {', '.join(sorted(stray))}, which VLC and Windows don't provide")
+    exports = {line.split()[-1] for line in dump.splitlines() if "+base[" in line}
+    if "libvlccore.dll" not in imports or "vlc_entry__3_0_0f" not in exports:
         raise SystemExit(f"{dll.name} is not a VLC 3.0 plugin (no libvlccore import or vlc_entry__3_0_0f)")
 
 
@@ -244,7 +257,9 @@ def collect_licenses(vlc: Path, freetype_tar: Path, root: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     shares = root / "mingw64" / "share" / "licenses"
     shutil.copyfile(vlc / "COPYING", dest / "Nocturne-engine-GPL-2.0.txt")
-    (dest / "FreeType-FTL.txt").write_bytes(read_member(freetype_tar, "/docs/FTL.TXT"))
+    # FreeType is dual-licensed; the engine is GPL 2, so it takes FreeType's GPL 2 option (the FTL isn't
+    # GPL 2 compatible). LICENSE.TXT states the choice; the GPL 2 text is the engine's own.
+    (dest / "FreeType-LICENSE.txt").write_bytes(read_member(freetype_tar, "/LICENSE.TXT"))
     shutil.copyfile(shares / "fribidi" / "COPYING", dest / "GNU-FriBidi-LGPL-2.1.txt")
     shutil.copyfile(shares / "winpthreads" / "COPYING", dest / "winpthreads-COPYING.txt")
     shutil.copyfile(shares / "crt" / "COPYING.MinGW-w64-runtime.txt", dest / "mingw-w64-runtime-COPYING.txt")
