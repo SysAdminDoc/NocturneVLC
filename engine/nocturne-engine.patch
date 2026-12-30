@@ -704,10 +704,16 @@ index 62cd20a..37b5ac8 100644
      virtual void getMousePos( int &rXPos, int &rYPos ) const;
  
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..f65413a 100644
+index f508b58..7ef846b 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
-@@ -30,9 +30,101 @@
+@@ -25,14 +25,165 @@
+ 
+ #include "win32_popup.hpp"
+ #include "win32_factory.hpp"
++#include <math.h>
+ 
+ #ifndef TPM_NOANIMATION
  const UINT TPM_NOANIMATION = 0x4000L;
  #endif
  
@@ -721,6 +727,8 @@ index f508b58..f65413a 100644
 +    const COLORREF kTextDisabled = RGB( 138, 138, 138 );
 +    const COLORREF kSeparator = RGB( 58, 58, 58 );
 +    bool s_darkMenus = false;
++    // DPI of the monitor the open menu is on; menu fonts and padding follow it
++    UINT s_menuDpi = 96;
 +    intf_thread_t *s_pIntf = NULL;
 +    HWND s_lastMenuWindow = NULL;
 +
@@ -743,6 +751,49 @@ index f508b58..f65413a 100644
 +        return RGB( 42, 130, 218 );
 +    }
 +
++    // white text on the highlight like Qt, unless the accent is light enough that black reads better
++    COLORREF textOn( COLORREF bg )
++    {
++        double c[3] = { GetRValue( bg ) / 255., GetGValue( bg ) / 255., GetBValue( bg ) / 255. };
++        for( int i = 0; i < 3; i++ )
++            c[i] = c[i] <= 0.03928 ? c[i] / 12.92 : pow( ( c[i] + 0.055 ) / 1.055, 2.4 );
++        double l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
++        double onWhite = 1.05 / ( l + 0.05 ), onBlack = ( l + 0.05 ) / 0.05;
++        return onWhite >= 4.5 || onWhite >= onBlack ? kText : RGB( 0, 0, 0 );
++    }
++
++    // Windows high contrast: leave the menus to the system so they use its colors
++    bool highContrast()
++    {
++        HIGHCONTRASTW hc;
++        hc.cbSize = sizeof( hc );
++        return SystemParametersInfoW( SPI_GETHIGHCONTRAST, sizeof( hc ), &hc, 0 ) &&
++               ( hc.dwFlags & HCF_HIGHCONTRASTON );
++    }
++
++    UINT systemDpi()
++    {
++        HDC hdc = GetDC( NULL );
++        UINT dpi = hdc ? GetDeviceCaps( hdc, LOGPIXELSY ) : 96;
++        if( hdc )
++            ReleaseDC( NULL, hdc );
++        return dpi ? dpi : 96;
++    }
++
++    // effective DPI of the monitor at a screen point (GetDpiForMonitor, Windows 8.1 and later)
++    UINT dpiAt( int x, int y )
++    {
++        typedef HRESULT (WINAPI *GetDpiForMonitorFn)( HMONITOR, int, UINT *, UINT * );
++        static HMODULE shcore = LoadLibraryW( L"shcore.dll" );
++        static GetDpiForMonitorFn fn = shcore ?
++            (GetDpiForMonitorFn)GetProcAddress( shcore, "GetDpiForMonitor" ) : NULL;
++        POINT pt = { x, y };
++        UINT dx = 0, dy = 0;
++        if( fn && SUCCEEDED( fn( MonitorFromPoint( pt, MONITOR_DEFAULTTONEAREST ), 0, &dx, &dy ) ) && dy )
++            return dy;
++        return systemDpi();
++    }
++
 +    // QColor::darker() for an opaque color: every channel divided by factor / 100
 +    COLORREF darker( COLORREF c, int factor )
 +    {
@@ -753,19 +804,31 @@ index f508b58..f65413a 100644
 +    HFONT menuFont()
 +    {
 +        static HFONT font = NULL;
-+        if( !font )
++        static UINT fontDpi = 0;
++        if( !font || fontDpi != s_menuDpi )
 +        {
 +            NONCLIENTMETRICSW ncm;
 +            ncm.cbSize = sizeof( ncm );
 +            if( SystemParametersInfoW( SPI_GETNONCLIENTMETRICS, sizeof( ncm ), &ncm, 0 ) )
-+                font = CreateFontIndirectW( &ncm.lfMenuFont );
++            {
++                // the metrics are for the main monitor; scale the font to the menu's monitor
++                ncm.lfMenuFont.lfHeight = MulDiv( ncm.lfMenuFont.lfHeight, s_menuDpi, systemDpi() );
++                HFONT created = CreateFontIndirectW( &ncm.lfMenuFont );
++                if( created )
++                {
++                    if( font )
++                        DeleteObject( font );
++                    font = created;
++                    fontDpi = s_menuDpi;
++                }
++            }
 +        }
 +        return font ? font : (HFONT)GetStockObject( DEFAULT_GUI_FONT );
 +    }
 +
-+    int scaled( HDC hdc, int px )
++    int scaled( int px )
 +    {
-+        return MulDiv( px, GetDeviceCaps( hdc, LOGPIXELSY ), 96 );
++        return MulDiv( px, s_menuDpi, 96 );
 +    }
 +
 +    // a dark border for a menu window on Windows 11 (DWMWA_BORDER_COLOR, which older Windows
@@ -806,18 +869,19 @@ index f508b58..f65413a 100644
  
  Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
 -    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow )
-+    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow ), m_dark( false ), m_hBackground( NULL )
++    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow ), m_dark( false ), m_hBackground( NULL ),
++      m_measuredDpi( 0 )
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +134,21 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +193,21 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
 +
 +    // Dark when VLC's dark mode is on; the option belongs to the Qt module, so check it exists
 +    m_dark = config_FindConfig( "qt-dark-palette" ) != NULL &&
-+             var_InheritBool( getIntf(), "qt-dark-palette" );
++             var_InheritBool( getIntf(), "qt-dark-palette" ) && !highContrast();
 +    if( m_dark )
 +    {
 +        s_darkMenus = true;
@@ -832,7 +896,7 @@ index f508b58..f65413a 100644
  }
  
  
-@@ -49,6 +156,8 @@ Win32Popup::~Win32Popup()
+@@ -49,17 +215,43 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -841,7 +905,42 @@ index f508b58..f65413a 100644
  }
  
  
-@@ -74,10 +183,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+ void Win32Popup::show( int xPos, int yPos )
+ {
++    // the border hook darkens only this menu's windows, and only when this menu is dark
++    s_darkMenus = m_dark;
++    if( m_dark )
++    {
++        s_menuDpi = dpiAt( xPos, yPos );
++        if( m_measuredDpi && m_measuredDpi != s_menuDpi )
++            remeasure();
++        m_measuredDpi = s_menuDpi;
++    }
+     TrackPopupMenuEx( m_hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON
+                                | TPM_HORIZONTAL | TPM_NOANIMATION,
+                       xPos, yPos, m_hWnd, NULL );
+ }
+ 
+ 
++void Win32Popup::remeasure()
++{
++    // Windows keeps the item sizes it measured; touching each item makes it measure them again
++    int count = GetMenuItemCount( m_hMenu );
++    for( int i = 0; i < count; i++ )
++    {
++        MENUITEMINFOW info;
++        info.cbSize = sizeof( info );
++        info.fMask = MIIM_FTYPE | MIIM_DATA;
++        if( GetMenuItemInfoW( m_hMenu, i, TRUE, &info ) )
++            SetMenuItemInfoW( m_hMenu, i, TRUE, &info );
++    }
++}
++
++
+ void Win32Popup::hide()
+ {
+     SendMessage( m_hWnd, WM_CANCELMODE, 0, 0 );
+@@ -74,10 +266,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
  //     menuItem.fType = MFT_STRING;
      menuItem.fMask = MIIM_ID | MIIM_STRING;
      menuItem.wID = pos;
@@ -866,7 +965,7 @@ index f508b58..f65413a 100644
  }
  
  
-@@ -87,11 +208,101 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,11 +291,101 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
@@ -896,7 +995,7 @@ index f508b58..f65413a 100644
 +        if( !label )
 +        {
 +            pMeasure->itemWidth = 0;
-+            pMeasure->itemHeight = scaled( hdc, 9 );
++            pMeasure->itemHeight = scaled( 9 );
 +        }
 +        else
 +        {
@@ -904,8 +1003,8 @@ index f508b58..f65413a 100644
 +            SIZE size = { 0, 0 };
 +            GetTextExtentPoint32W( hdc, label, wcslen( label ), &size );
 +            SelectObject( hdc, oldFont );
-+            pMeasure->itemWidth = size.cx + scaled( hdc, 60 );
-+            pMeasure->itemHeight = size.cy + scaled( hdc, 10 );
++            pMeasure->itemWidth = size.cx + scaled( 60 );
++            pMeasure->itemHeight = size.cy + scaled( 10 );
 +        }
 +        ReleaseDC( hwnd, hdc );
 +        *pResult = TRUE;
@@ -926,7 +1025,7 @@ index f508b58..f65413a 100644
 +        {
 +            fill( hdc, r, kBackground );
 +            int y = ( r.top + r.bottom ) / 2;
-+            RECT line = { r.left + scaled( hdc, 5 ), y, r.right - scaled( hdc, 5 ), y + 1 };
++            RECT line = { r.left + scaled( 5 ), y, r.right - scaled( 5 ), y + 1 };
 +            fill( hdc, line, kSeparator );
 +        }
 +        else
@@ -942,11 +1041,11 @@ index f508b58..f65413a 100644
 +            else
 +                fill( hdc, r, kBackground );
 +            SetBkMode( hdc, TRANSPARENT );
-+            SetTextColor( hdc, disabled ? kTextDisabled : kText );
++            SetTextColor( hdc, disabled ? kTextDisabled : selected ? textOn( accentColor() ) : kText );
 +            HGDIOBJ oldFont = SelectObject( hdc, menuFont() );
 +            RECT text = r;
-+            text.left += scaled( hdc, 28 );
-+            text.right -= scaled( hdc, 12 );
++            text.left += scaled( 28 );
++            text.right -= scaled( 12 );
 +            UINT format = DT_SINGLELINE | DT_VCENTER | DT_LEFT | DT_END_ELLIPSIS;
 +            if( pDraw->itemState & ODS_NOACCEL )
 +                format |= DT_HIDEPREFIX;
@@ -969,7 +1068,7 @@ index f508b58..f65413a 100644
  {
      // For this simple algorithm, we rely on the fact that in the final state
 diff --git a/win32/win32_popup.hpp b/win32/win32_popup.hpp
-index d79eb9b..53c434b 100644
+index d79eb9b..01548b9 100644
 --- a/win32/win32_popup.hpp
 +++ b/win32/win32_popup.hpp
 @@ -26,6 +26,8 @@
@@ -981,7 +1080,7 @@ index d79eb9b..53c434b 100644
  
  
  /// Win32 implementation of OSPopup
-@@ -51,11 +53,22 @@ public:
+@@ -51,11 +53,27 @@ public:
      /// Return the position of the item identified by the given id
      virtual int getPosFromId( int id ) const { return id; }
  
@@ -1001,6 +1100,11 @@ index d79eb9b..53c434b 100644
 +    HBRUSH m_hBackground;
 +    /// Labels of a dark menu's items, which the items point to
 +    std::list<std::wstring> m_labels;
++    /// DPI the items were last measured at
++    UINT m_measuredDpi;
++
++    /// Make Windows measure the items again (the menu opened on a monitor with another DPI)
++    void remeasure();
  
      /**
       * Find the item before which to insert another item so that the
