@@ -10,7 +10,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
-- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed and the total time doesn't switch to the time left, for the same reason.
+- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - In the minimal view a playing video only shows in fullscreen. VLC's skin engine puts a video with no video area in the layout into its fullscreen window, and a skin can't grow the window when a video starts.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
@@ -30,11 +30,3 @@ Added 2026-12-30 after a pass over VLC's issue tracker, the VideoLAN forum, comp
   Touches: `installer/Nocturne.iss` (install all five builds under `{app}\skins`), `engine/nocturne-engine.patch` (on `WM_DPICHANGED`, load the matching build through skins2's change-skin path and answer `WM_GETDPISCALEDSIZE`).
   Acceptance: dragging VLC from a 100% monitor to a 150% one reloads the 150% build within a second, keeps playback and the window's place, and single-monitor setups behave as today.
   Complexity: L
-
-- [ ] P3: Continue playback with the skin
-  Why: VLC's standard window offers to resume where you left off, and with skins it doesn't.
-  Evidence: VLC issue #22356 ("Continue playback doesn't work when using skin"). VLC 3.0.24's Qt module starts its input manager even as the dialogs provider (`qt.cpp:605-608`), and that saves positions (`input_manager.cpp:161-171`), but the resume prompt hangs off the main window (`main_interface.cpp:394`), which isn't created in dialogs-provider mode (`qt.cpp:629`). So the saved positions are likely there and only the prompt is missing.
-  Touches: `engine/nocturne-engine.patch` (read the saved positions and honor `qt-continue`).
-  Acceptance: first confirm whether saved positions still update while the skin is in use. If they do, with "Continue playback" set to Always, reopening a half-watched file starts where it stopped.
-  Complexity: L
-

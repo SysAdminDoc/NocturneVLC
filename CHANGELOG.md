@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Continue playback works with the engine. Set to Ask (VLC's default), a "Continue where you left off" button appears in the menu bar for six seconds when a half-watched file opens. Set to Always, playback starts where it stopped. VLC's skin engine never showed this, though VLC kept saving the positions.
 - View > Minimal View, like VLC's Minimal Interface: just the title bar, the seek bar and the controls, at a fixed height. The middle caption button, the playlist button or a double click on the title bar goes back to the full window. A video keeps playing in the minimal view but only shows in fullscreen.
 - With the engine, a maximized window switched to the minimal view is restored first. Before, dragging the minimal bar and going back to the full window left it at the maximized size, partly off the screen.
 - Light and true-black versions of the skin, at all five sizes. Setup has a new Colors page and a `/COLORS=` switch. Light leaves VLC's dark mode off so its menus and dialogs match, and true black (pure black panels for OLED screens) keeps it on. The release adds `Nocturne-Light-125.vlt` and `Nocturne-Black-125.vlt` style files next to the dark ones.

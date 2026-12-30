@@ -30,6 +30,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - Slower and faster buttons around the playback speed. Clicking the speed puts it back to normal (that part needs the engine).
 - Click the total time to see the time left instead, and VLC remembers which one you picked (with the engine).
 - View > Advanced Controls adds record, snapshot and next-frame buttons to the control row (with the engine).
+- VLC's Continue playback setting (Tools > Preferences > Interface) works with the skin. On Ask, the default, a "Continue where you left off" button shows at the right of the menu bar for six seconds when a file opens that you stopped partway through. On Always it picks up there right away (with the engine).
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
 - Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp.

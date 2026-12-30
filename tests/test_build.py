@@ -141,3 +141,11 @@ def test_minimal_view_is_the_two_bars_at_a_fixed_height_and_opens_from_the_view_
     assert any(e.get("action") == "main.setLayout(library)" for e in mini.iter("Button"))  # the Full View button
     view = next(e for e in root.iter("PopupMenu") if e.get("id") == "menu_view")
     assert ("Minimal View", "main.setLayout(minimal)") in [(i.get("label"), i.get("action")) for i in view]
+
+
+def test_continue_offer_sits_in_every_main_layout_behind_the_engine_only_action():
+    root = ET.fromstring(build(1.0)["theme.xml"])
+    for layout in ("player", "library_video", "library", "minimal"):
+        lay = next(e for e in root.iter("Layout") if e.get("id") == layout)
+        offers = [e for e in lay.iter("Button") if e.get("action") == "vlc.resume()"]
+        assert len(offers) == 1 and offers[0].get("visible") == "engine.canResume", layout

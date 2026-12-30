@@ -381,7 +381,19 @@ class Build:
                                     radius=5)
             out.append(self.button(f"{L}_menu_{label.lower()}", x, y, ids, action, "", "tl-tl"))
             x += w + P(1)
+        out.append(self.resume_button(L, W - P(8), y, h, C.MENU_BG))
         return out
+
+    def resume_button(self, L: str, right: int, y: int, h: int, bg: str) -> str:
+        """VLC's Continue playback offer, shown for six seconds when a file opens where it stopped last time and
+        Continue playback is set to Ask (the engine's engine.canResume). VLC's own skin engine doesn't know the
+        vlc.resume() action, so it drops the button."""
+        P = self.P
+        label = "Continue where you left off"
+        w = math.ceil(text_width(label, UI, P(13))) + 2 * P(12)
+        ids = self.label_button(f"resume_{bg[1:]}", label, w, h, bg=bg, text_color=C.ACCENT, radius=5)
+        return self.button(f"{L}_resume", right - w, y, ids, "vlc.resume()", "Continue playback from where it "
+                           "stopped", "tr-tr", visible="engine.canResume")
 
     def sidebar(self, L: str, cond: str | None, video_in_tile: bool) -> list[str]:
         P, SBW, CT, CH = self.P, self.SBW, self.CT, self.CH
@@ -817,6 +829,8 @@ class Build:
         for name, y, h, tile in (("seek", TB, SEEK, seek), ("ctrl", TB + SEEK, CTRL, ctrl)):
             items.append(self.image(f"{L}_edge_r_{name}", self.W - e, y, tile, "tr-tr", width=e, height=h,
                                     resize="mosaic", action="resizeE"))
+        h = P(26)
+        items.append(self.resume_button(L, self.W - 3 * P(46) - P(8), (TB - h) // 2, h, C.TITLE_BG))
         items += self.caption_buttons(L, minimal=True)
         return el("Layout", {"id": L, "width": self.W, "height": H, "minwidth": self.MIN_W, "minheight": H,
                              "maxwidth": 10000, "maxheight": H}, items, indent=2)

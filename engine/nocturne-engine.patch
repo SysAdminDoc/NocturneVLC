@@ -12,10 +12,18 @@ index 8c2b39e..5352126 100644
  DEFC( Add,                showFile( false ) )
  DEFC( PlaylistLoad,       showPlaylistLoad() )
 diff --git a/commands/cmd_input.cpp b/commands/cmd_input.cpp
-index e0a6ecf..b0c9b7e 100644
+index e0a6ecf..177bcf3 100644
 --- a/commands/cmd_input.cpp
 +++ b/commands/cmd_input.cpp
-@@ -79,6 +79,13 @@ void CmdFaster::execute()
+@@ -26,6 +26,7 @@
+ #include "cmd_dialogs.hpp"
+ #include <vlc_input.h>
+ #include <vlc_playlist.h>
++#include "../src/vlcproc.hpp"
+ 
+ void CmdPlay::execute()
+ {
+@@ -79,6 +80,20 @@ void CmdFaster::execute()
  }
  
  
@@ -26,18 +34,26 @@ index e0a6ecf..b0c9b7e 100644
 +}
 +
 +
++/* Nocturne: jump to the saved time that engine.canResume offers */
++void CmdResume::execute()
++{
++    VlcProc::instance( getIntf() )->resumePlayback();
++}
++
++
  void CmdMute::execute()
  {
      playlist_MuteToggle( getPL() );
 diff --git a/commands/cmd_input.hpp b/commands/cmd_input.hpp
-index c266396..e2fc7b0 100644
+index c266396..d8c796a 100644
 --- a/commands/cmd_input.hpp
 +++ b/commands/cmd_input.hpp
-@@ -33,6 +33,7 @@ DEFINE_COMMAND( Pause, "pause" )
+@@ -33,6 +33,8 @@ DEFINE_COMMAND( Pause, "pause" )
  DEFINE_COMMAND( Stop, "stop" )
  DEFINE_COMMAND( Slower, "slower" )
  DEFINE_COMMAND( Faster, "faster" )
 +DEFINE_COMMAND( NormalSpeed, "normal speed" )
++DEFINE_COMMAND( Resume, "resume" )
  DEFINE_COMMAND( Mute, "mute" )
  DEFINE_COMMAND( VolumeUp, "volume up" )
  DEFINE_COMMAND( VolumeDown, "volume down" )
@@ -85,7 +101,7 @@ index 39700c8..e201012 100644
                     m_pParent->m_rWindow.getLeft();
      int yNewTop = pEvtMotion->getYPos() - m_pParent->m_yPos +
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
-index d4e6044..f250c86 100644
+index d4e6044..ae8d82a 100644
 --- a/parser/interpreter.cpp
 +++ b/parser/interpreter.cpp
 @@ -44,6 +44,70 @@
@@ -168,15 +184,16 @@ index d4e6044..f250c86 100644
      REGISTER_CMD( "dialogs.streamingWizard()", CmdDlgStreamingWizard )
  
      REGISTER_CMD( "dialogs.popup()", CmdDlgShowPopupMenu )
-@@ -99,6 +165,7 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -99,6 +165,8 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "vlc.stop()", CmdStop )
      REGISTER_CMD( "vlc.faster()", CmdFaster )
      REGISTER_CMD( "vlc.slower()", CmdSlower )
 +    REGISTER_CMD( "vlc.normalSpeed()", CmdNormalSpeed )
++    REGISTER_CMD( "vlc.resume()", CmdResume )
      REGISTER_CMD( "vlc.mute()", CmdMute )
      REGISTER_CMD( "vlc.volumeUp()", CmdVolumeUp )
      REGISTER_CMD( "vlc.volumeDown()", CmdVolumeDown )
-@@ -325,6 +392,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
+@@ -325,6 +393,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
              }
          }
      }
@@ -189,7 +206,7 @@ index d4e6044..f250c86 100644
  
      if( pCommand )
      {
-@@ -486,6 +559,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
+@@ -486,6 +560,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
                      return NULL;
                  }
              }
@@ -678,6 +695,338 @@ index f1c65f5..23d14c3 100644
      };
  
      /// Store the bitmaps by ID
+diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
+index 1fc6f22..bde9aec 100644
+--- a/src/vlcproc.cpp
++++ b/src/vlcproc.cpp
+@@ -33,6 +33,8 @@
+ #include <vlc_playlist.h>
+ #include <vlc_url.h>
+ #include <vlc_strings.h>
++#include <vlc_fs.h>
++#include <vlc_configuration.h>
+ 
+ #include "vlcproc.hpp"
+ #include "os_factory.hpp"
+@@ -55,6 +57,8 @@
+ #include "../utils/var_bool.hpp"
+ #include "../utils/var_string.hpp"
+ #include <sstream>
++#include <vector>
++#include <cctype>
+ 
+ #include <cassert>
+ 
+@@ -82,7 +86,8 @@ void VlcProc::destroy( intf_thread_t *pIntf )
+ #define SET_VOLUME(m,v,b)     ((Volume*)(m).get())->setVolume(v,b)
+ 
+ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+-    m_varEqBands( pIntf ), m_pVout( NULL )
++    m_varEqBands( pIntf ), m_pVout( NULL ), m_resumeTime( 0 ), m_pResumeTimer( NULL ),
++    m_cmdResumeHide( this )
+ {
+     // Create and register VLC variables
+     VarManager *pVarManager = VarManager::instance( getIntf() );
+@@ -122,6 +127,7 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+     REGISTER_VAR( m_cVarMute, VarBoolImpl, "vlc.isMute" )
+     REGISTER_VAR( m_cVarEqualizer, VarBoolImpl, "equalizer.isEnabled" )
+     REGISTER_VAR( m_cVarEqPreamp, EqualizerPreamp, "equalizer.preamp" )
++    REGISTER_VAR( m_cVarCanResume, VarBoolImpl, "engine.canResume" )
+ 
+ #undef REGISTER_VAR
+     m_cVarSpeed = VariablePtr( new VarText( getIntf(), false ) );
+@@ -180,11 +186,15 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+ 
+     // initialize variables referring to libvlc and playlist objects
+     init_variables();
++
++    m_pResumeTimer = OSFactory::instance( getIntf() )->createOSTimer( m_cmdResumeHide );
++    loadResumeTimes();
+ }
+ 
+ 
+ VlcProc::~VlcProc()
+ {
++    delete m_pResumeTimer;
+     if( m_pVout )
+     {
+         vlc_object_release( m_pVout );
+@@ -447,6 +457,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+         // ensure the playtree is also updated
+         // (highlights the new item to be played back)
+         getPlaytreeVar().onUpdateCurrent( true );
++
++        checkResume( pInput );
+     }
+ 
+     switch( newVal.i_int )
+@@ -534,6 +546,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+             msg_Dbg( getIntf(), "end of input detected for %p",
+                      (void *)pInput );
+ 
++            saveResumeTime( pInput );
++            hideResume();
+             var_DelCallback( pInput, "intf-event", onGenericCallback2, this );
+             var_DelCallback( pInput, "bit-rate", onGenericCallback, this );
+             var_DelCallback( pInput, "sample-rate", onGenericCallback, this );
+@@ -678,6 +692,204 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+         pFscWindow->onMouseMoved();
+ }
+ 
++/* Nocturne: continue playback. VLC's Qt module saves where each recent file stopped (it runs as the dialogs
++ * provider beside skins2), but its Continue prompt belongs to its main window, which skins mode never makes.
++ * So the engine reads the saved times from the Qt settings file at start, keeps them for the session with
++ * Qt's rules (InputManager::UpdateName and delInput, RecentsMRL), and follows the same qt-continue setting:
++ * Always jumps straight there, Ask raises engine.canResume for six seconds (the vlc.resume() action jumps). */
++namespace
++{
++/* one value of a QSettings ini list: items split on commas outside quotes, with QSettings' escapes */
++std::vector<std::string> iniList( const std::string &value )
++{
++    std::vector<std::string> out;
++    if( value.empty() || value[0] == '@' ) // @Invalid() is an empty list
++        return out;
++    std::string cur;
++    bool quoted = false;
++    for( size_t i = 0; i < value.size(); i++ )
++    {
++        char c = value[i];
++        if( c == '"' )
++            quoted = !quoted;
++        else if( c == ',' && !quoted )
++        {
++            out.push_back( cur );
++            cur.clear();
++        }
++        else if( c == '\\' && i + 1 < value.size() )
++        {
++            char e = value[++i];
++            if( e == 'x' ) // \xHHHH, a UTF-16 code unit
++            {
++                unsigned cp = 0;
++                int n = 0;
++                while( n < 4 && i + 1 < value.size() && isxdigit( (unsigned char)value[i + 1] ) )
++                {
++                    char h = value[++i];
++                    cp = cp * 16 + ( isdigit( (unsigned char)h ) ? h - '0' : ( tolower( h ) - 'a' + 10 ) );
++                    n++;
++                }
++                if( cp < 0x80 )
++                    cur += (char)cp;
++                else if( cp < 0x800 )
++                {
++                    cur += (char)( 0xC0 | ( cp >> 6 ) );
++                    cur += (char)( 0x80 | ( cp & 0x3F ) );
++                }
++                else
++                {
++                    cur += (char)( 0xE0 | ( cp >> 12 ) );
++                    cur += (char)( 0x80 | ( ( cp >> 6 ) & 0x3F ) );
++                    cur += (char)( 0x80 | ( cp & 0x3F ) );
++                }
++            }
++            else if( e == 'n' ) cur += '\n';
++            else if( e == 't' ) cur += '\t';
++            else if( e == 'r' ) cur += '\r';
++            else cur += e;
++        }
++        else if( c == ' ' && !quoted && cur.empty() )
++            ; // the space QSettings writes after each comma
++        else
++            cur += c;
++    }
++    out.push_back( cur );
++    return out;
++}
++}
++
++
++void VlcProc::loadResumeTimes()
++{
++#ifdef _WIN32
++    // without VLC's Qt module there is no Continue playback setting and no saved times
++    if( !config_FindConfig( "qt-continue" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
++        return;
++    char *dir = config_GetUserDir( VLC_CONFIG_DIR );
++    if( !dir )
++        return;
++    std::string path = std::string( dir ) + "\\vlc-qt-interface.ini";
++    free( dir );
++    FILE *file = vlc_fopen( path.c_str(), "rt" );
++    if( !file )
++        return;
++    std::string list, times, section;
++    char line[16384];
++    while( fgets( line, sizeof( line ), file ) )
++    {
++        std::string s( line );
++        while( !s.empty() && ( s.back() == '\n' || s.back() == '\r' ) )
++            s.pop_back();
++        if( !s.empty() && s[0] == '[' )
++            section = s;
++        else if( section == "[RecentsMRL]" && s.compare( 0, 5, "list=" ) == 0 )
++            list = s.substr( 5 );
++        else if( section == "[RecentsMRL]" && s.compare( 0, 6, "times=" ) == 0 )
++            times = s.substr( 6 );
++    }
++    fclose( file );
++    std::vector<std::string> uris = iniList( list ), ms = iniList( times );
++    for( size_t i = 0; i < uris.size(); i++ )
++        m_resumeTimes[uris[i]] = i < ms.size() ? strtoll( ms[i].c_str(), NULL, 10 ) : -1;
++    msg_Dbg( getIntf(), "continue playback: %u saved times in %s", (unsigned)m_resumeTimes.size(),
++             path.c_str() );
++#endif
++}
++
++
++void VlcProc::checkResume( input_thread_t *pInput )
++{
++    hideResume();
++    if( !config_FindConfig( "qt-continue" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
++        return;
++    input_item_t *pItem = input_GetItem( pInput );
++    if( pItem->i_type != ITEM_TYPE_FILE )
++        return;
++    char *psz_uri = input_item_GetURI( pItem );
++    if( !psz_uri )
++        return;
++    std::string uri( psz_uri );
++    free( psz_uri );
++
++    std::map<std::string, int64_t>::iterator it = m_resumeTimes.find( uri );
++    int64_t ms = it != m_resumeTimes.end() ? it->second : -1;
++    // the checks Qt makes: not the file it just played, and no start, stop or run time asked for
++    bool offer = ms > 0 && uri != m_resumeLastUri &&
++                 !var_GetFloat( pInput, "run-time" ) && !var_GetFloat( pInput, "start-time" ) &&
++                 !var_GetFloat( pInput, "stop-time" );
++
++    // Qt remembers files played straight from the playlist, not ones inside a folder or playlist file
++    playlist_t *pPlaylist = getPL();
++    playlist_Lock( pPlaylist );
++    playlist_item_t *pNode = playlist_CurrentPlayingItem( pPlaylist );
++    bool top = pNode && pNode->p_parent && pNode->p_parent->i_id == pPlaylist->p_playing->i_id;
++    playlist_Unlock( pPlaylist );
++    if( top )
++    {
++        m_resumeLastUri = uri;
++        if( it == m_resumeTimes.end() )
++            m_resumeTimes[uri] = -1;
++    }
++
++    int setting = var_InheritInteger( getIntf(), "qt-continue" );
++    if( !offer || setting == 0 )
++        return;
++    m_resumeTime = ms * 1000;
++    if( setting == 2 )
++    {
++        msg_Dbg( getIntf(), "continue playback: starting at %" PRId64 " ms", ms );
++        var_SetInteger( pInput, "time", m_resumeTime );
++        return;
++    }
++    msg_Dbg( getIntf(), "continue playback: offering %" PRId64 " ms", ms );
++    SET_BOOL( m_cVarCanResume, true );
++    m_pResumeTimer->start( 6000, true );
++}
++
++
++void VlcProc::saveResumeTime( input_thread_t *pInput )
++{
++    m_resumeLastUri.clear();
++    char *psz_uri = input_item_GetURI( input_GetItem( pInput ) );
++    if( !psz_uri )
++        return;
++    std::map<std::string, int64_t>::iterator it = m_resumeTimes.find( psz_uri );
++    free( psz_uri );
++    if( it == m_resumeTimes.end() )
++        return;
++    // Qt's rule: only between 5% and 95% of a file at least a minute long, otherwise forget it
++    float pos = var_GetFloat( pInput, "position" );
++    it->second = -1;
++    if( pos >= 0.05f && pos <= 0.95f && var_GetInteger( pInput, "length" ) >= 60 * CLOCK_FREQ )
++        it->second = var_GetInteger( pInput, "time" ) / 1000;
++    msg_Dbg( getIntf(), "continue playback: saved %" PRId64 " ms", it->second );
++}
++
++
++void VlcProc::resumePlayback()
++{
++    input_thread_t *pInput = getIntf()->p_sys->p_input;
++    if( pInput && m_resumeTime > 0 )
++        var_SetInteger( pInput, "time", m_resumeTime );
++    hideResume();
++}
++
++
++void VlcProc::hideResume()
++{
++    if( m_pResumeTimer )
++        m_pResumeTimer->stop();
++    SET_BOOL( m_cVarCanResume, false );
++}
++
++
++void VlcProc::CmdResumeHide::execute()
++{
++    m_pParent->hideResume();
++}
++
++
+ void VlcProc::reset_input()
+ {
+     SET_BOOL( m_cVarSeekable, false );
+diff --git a/src/vlcproc.hpp b/src/vlcproc.hpp
+index 76ebe1a..520a3a9 100644
+--- a/src/vlcproc.hpp
++++ b/src/vlcproc.hpp
+@@ -25,7 +25,9 @@
+ #ifndef VLCPROC_HPP
+ #define VLCPROC_HPP
+ 
++#include <map>
+ #include <set>
++#include <string>
+ 
+ #include <vlc_common.h>
+ #include <vlc_input.h>
+@@ -38,6 +40,7 @@
+ #include "../utils/var_text.hpp"
+ #include "../utils/var_string.hpp"
+ #include "../controls/ctrl_video.hpp"
++#include "../commands/cmd_generic.hpp"
+ 
+ class OSTimer;
+ class VarBool;
+@@ -90,6 +93,9 @@ public:
+ 
+     /// Getter/Setter for the fullscreen variable
+     VarBool &getFullscreenVar() { return *((VarBool*)(m_cVarFullscreen.get())); }
++
++    /// Nocturne: jump to the saved time engine.canResume offers (the vlc.resume() action)
++    void resumePlayback();
+     void setFullscreenVar( bool );
+ 
+     /// Indicate whether the embedded video output is currently used
+@@ -165,6 +171,20 @@ private:
+     /// Vout thread
+     vout_thread_t *m_pVout;
+ 
++    /// Nocturne: continue playback, following VLC's Qt "Continue playback" setting. The saved times come
++    /// from the Qt interface's recents (milliseconds), kept here for the session the way Qt keeps them
++    VariablePtr m_cVarCanResume;
++    std::map<std::string, int64_t> m_resumeTimes;
++    std::string m_resumeLastUri;
++    /// the time offered by engine.canResume, in microseconds
++    int64_t m_resumeTime;
++    OSTimer *m_pResumeTimer;
++    void loadResumeTimes();
++    void checkResume( input_thread_t *pInput );
++    void saveResumeTime( input_thread_t *pInput );
++    void hideResume();
++    DEFINE_CALLBACK( VlcProc, ResumeHide )
++
+     // reset variables when input is over
+     void reset_input();
+ 
 diff --git a/src/vout_manager.cpp b/src/vout_manager.cpp
 index e555e5e..cf6e424 100644
 --- a/src/vout_manager.cpp
