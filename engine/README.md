@@ -30,6 +30,16 @@ The engine answers to the same names as skins2 (`skins2` and `skins`) with a pri
 
 If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit VLC or VLC 4 can't load it, so the installer leaves it out for them.
 
+Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see `VLC_PLUGIN_PATH` too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it.
+
+VLC 4's test builds (checked December 31, 2026) draw Nocturne but play the video in a window of their own, which is why Setup leaves VLC 4 on its own interface.
+
+## Dark mode
+
+With the dark and true-black colors, Setup turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. Light leaves dark mode off, and turns it back off if an earlier Nocturne install turned it on. The engine draws the skin's own menus to match.
+
+Windows' own file dialogs follow the Windows app mode (Settings > Personalization > Colors), so they're dark only when that's set to Dark. With a Windows contrast theme on, the skin's menus switch to the theme's colors, but the window itself stays dark, so VLC's Native style (Tools > Preferences) is the better fit there.
+
 ## Files
 
 - `nocturne-engine.patch` holds the changes, against `modules/gui/skins2` in VLC 3.0.24's source tarball.

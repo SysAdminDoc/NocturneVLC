@@ -73,10 +73,3 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Touches: the `.venv`, README's Python line, the repo's working notes.
   Acceptance: a fresh 3.14 venv installs `requirements-dev.txt`, the tests pass, and each build's `theme.xml` matches the 3.13 build byte for byte.
   Complexity: S
-
-- [ ] P3: Shorten the README's Install section
-  Why: Install runs four long paragraphs of engine, dark mode and VLC 4 detail before the hand-install steps, and most readers only need Setup, the SmartScreen note and the switches.
-  Evidence: `README.md:45-59`; `engine/README.md` already covers the engine.
-  Touches: `README.md`, `engine/README.md`.
-  Acceptance: Install fits on one screen (Setup, SmartScreen, switches, hand install, one line saying VLC 4 can't run the skin yet), the engine and dark mode detail lives in `engine/README.md` behind one link, and nothing a script reads from README changes.
-  Complexity: S
