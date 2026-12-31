@@ -32,13 +32,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: `matchMonitorScale` maps 216, 240 and 288 dpi to 225, 250 and 300 and never asks for a 275 build; the engine builds and a drag between this PC's monitors still switches sizes.
   Complexity: S
 
-- [ ] P3: Keep the original text when FriBidi fails
-  Why: skins2 ignores what `fribidi_log2vis` returns and draws from its output buffer even when the call failed, which FriBidi reports by returning zero.
-  Evidence: `modules/gui/skins2/src/ft2_font.cpp:167` on VLC 3.0.x; `lib/fribidi.h` in FriBidi 1.0.18 ("Returns: Maximum level found plus one, or zero if any error occurred").
-  Touches: `engine/nocturne-engine.patch` (`src/ft2_font.cpp` `drawString`: point `pString` at the FriBidi buffer only when the call returns nonzero; the existing `delete[] pFribidiString` at line 253 still frees it either way, so no second free).
-  Acceptance: the patch checks the return, the round trip stays byte-identical, Arabic and Hebrew titles render as before, and a build with the call forced to return zero draws the original text once with one free.
-  Complexity: S
-
 - [ ] P3: Build on Python 3.14
   Why: Python 3.13 no longer gets regular Windows installers, and the build's dependencies already ship wheels for 3.14.
   Evidence: PEP 719 ("3.13.16: Thursday, 2026-10-01 (Final regular bugfix release with binary installers)"); PyPI lists `pillow-13.0.0-cp314-cp314-win_amd64.whl` and `resvg_py-0.6.0-cp310-abi3-win_amd64.whl`.

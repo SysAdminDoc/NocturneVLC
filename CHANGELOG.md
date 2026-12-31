@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the engine, a title that FriBidi fails to reorder is drawn as it is. VLC's skin engine drew whatever was in FriBidi's output buffer instead.
 - With the engine, Media has Open Capture Device and Open Recent Media where VLC's standard Media menu has them. Open Recent Media lists the last ten files VLC played, newest first, follows the privacy settings in Preferences (its filter and turning the list off) and is grayed out while the list is empty. Tools has Effects and Filters and Bookmarks in their usual places now. Without the engine, Media and Tools hold only what VLC's own skin engine can run, so Tools no longer ends with a stray divider.
 - With the engine, the seek bar shows a small gap where each chapter starts, and hovering it shows the time under the pointer, as VLC's standard seek bar does. The marks follow title and edition changes, MKV editions included, and a file without chapters gets none.
 - Skin builds for 225%, 250% and 300% display scaling, in all three colors. Setup picks the one nearest your display's scale and drops to the next size down when the window wouldn't fit the screen. Its size page lists all eight sizes, and `/SIZE=` takes any of them but ignores a size there's no build for, like 275. Setup grows from about 6.3 MB to 9 MB to carry them.

@@ -533,7 +533,7 @@ index 00955cc..cfbfe13 100644
      VarBool &rFullscreen = VlcProc::instance( getIntf() )->getFullscreenVar();
      rFullscreen.delObserver( this );
 diff --git a/src/ft2_font.cpp b/src/ft2_font.cpp
-index 2105be8..f5634b7 100644
+index 2105be8..194dafb 100644
 --- a/src/ft2_font.cpp
 +++ b/src/ft2_font.cpp
 @@ -33,6 +33,11 @@
@@ -557,7 +557,22 @@ index 2105be8..f5634b7 100644
      if( m_face ) FT_Done_Face( m_face );
      if( m_lib )  FT_Done_FreeType( m_lib );
      delete[] m_buffer;
-@@ -303,15 +310,93 @@ FT2Font::Glyph_t &FT2Font::getGlyph( uint32_t code ) const
+@@ -164,9 +171,11 @@ GenericBitmap *FT2Font::drawString( const UString &rString, uint32_t color,
+     {
+         pFribidiString = new uint32_t[len+1];
+         FriBidiCharType baseDir = FRIBIDI_TYPE_ON;
+-        fribidi_log2vis( (FriBidiChar*)pString, len, &baseDir,
+-                         (FriBidiChar*)pFribidiString, 0, 0, 0 );
+-        pString = pFribidiString;
++        // Nocturne: FriBidi returns zero when it fails (fribidi.h) and leaves the buffer as it was,
++        // so draw the original text then; the buffer is still freed below either way
++        if( fribidi_log2vis( (FriBidiChar*)pString, len, &baseDir,
++                             (FriBidiChar*)pFribidiString, 0, 0, 0 ) )
++            pString = pFribidiString;
+     }
+ #endif
+ 
+@@ -303,15 +312,93 @@ FT2Font::Glyph_t &FT2Font::getGlyph( uint32_t code ) const
          // Add a new glyph in the cache
          Glyph_t &glyph = m_glyphCache[code];
  
