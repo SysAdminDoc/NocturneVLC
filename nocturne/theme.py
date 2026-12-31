@@ -369,7 +369,8 @@ class Build:
              ("View", "menu_view.show()"), ("Help", "dialogs.popup()"))
     # The engine's own menus, opened by a button drawn over the stock one. VLC's own skin engine doesn't know
     # engine.popup(), so it drops that button and the stock one opens a menu with only actions it can run.
-    ENGINE_MENUS = {"Media": "engine.popup(menu_media_engine)", "Tools": "engine.popup(menu_tools_engine)"}
+    ENGINE_MENUS = {"Media": "engine.popup(menu_media_engine)", "Subtitle": "engine.popup(menu_subtitle_engine)",
+                    "Tools": "engine.popup(menu_tools_engine)"}
 
     def menu_bar(self, L: str) -> list[str]:
         P, W, TB, MB = self.P, self.W, self.TB, self.MB
@@ -995,6 +996,9 @@ class Build:
                                        ("Media Information", "dialogs.fileInfo()"),
                                        ("Bookmarks", "dialogs.bookmarks()"), ("Messages", "dialogs.messages()")]
                  + full_vlc),
+            # Qt's Subtitle menu: Add Subtitle File, then the tracks; the engine lists them after Disable
+            menu("menu_subtitle_engine", [("Add Subtitle File...", "dialogs.subtitle()"), None,
+                                          ("Disable", "vlc.subtitleTracks()")]),
             menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
                                ("Hide Playlist", "main.setLayout(player)"),
                                ("Minimal View", "main.setLayout(minimal)"), None,

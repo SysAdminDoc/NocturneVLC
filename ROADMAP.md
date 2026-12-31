@@ -8,7 +8,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - VLC's dark mode colors its menus and dialogs, and the engine's dark menus copy them: highlights take the Windows accent color, not the skin's orange.
 - The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
-- Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
+- Help on the menu bar opens VLC's full menu, which holds the Help submenu, and so does Subtitle without the engine. VLC 3 gives skins no way to open the Help menu, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
 - Without the engine (32-bit VLC), Media has no Open Capture Device or Open Recent Media and Tools has no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason. The seek bar has no chapter marks and doesn't show the time under the pointer.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
@@ -17,13 +17,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 
 ## Research-Driven Additions
-
-- [ ] P2: A Subtitle menu of its own
-  Why: the skin's Subtitle button opens VLC's whole right-click menu, where subtitles sit one submenu down. A 2026-12-29 r/VLC thread called switching subtitle and audio tracks "a chore", and #1 asks for more subtitle tools in the skin.
-  Evidence: `modules/gui/qt/menus.cpp:659-660` (Qt's Subtitle menu starts with "Add &Subtitle File..." and "Sub &Track" from `spu-es`); `nocturne/theme.py:367-369` (`("Subtitle", "dialogs.popup()")`); the r/VLC thread; issue #1.
-  Touches: `engine/nocturne-engine.patch` (`src/dialogs.cpp` a file dialog with subtitle extensions whose callback calls `input_AddSlave` with `SLAVE_TYPE_SPU`, the way `showChangeSkin` uses its callback; `win32/win32_popup.cpp` entries built from the `spu-es` choices with the current one checked; `parser/interpreter.cpp` the new action), `nocturne/theme.py` (the engine's button drawn over the stock `dialogs.popup()` one, the same fallback the seek row uses), "Limits of VLC skins" (the Subtitle half of the menu bar line now holds only for stock skins2).
-  Acceptance: Subtitle opens a dark menu with Add Subtitle File, Disable and one entry per track with the active one checked. An added .srt shows at once, picking a track switches to it, the track entries are grayed with nothing playing, and stock skins2 still opens VLC's full menu from the same button.
-  Complexity: M
 
 - [ ] P3: Build on Python 3.14
   Why: Python 3.13 no longer gets regular Windows installers, and the build's dependencies already ship wheels for 3.14.

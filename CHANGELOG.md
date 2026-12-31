@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the engine, Subtitle on the menu bar opens a menu of its own, like VLC's standard Subtitle menu. Add Subtitle File picks a subtitle file and shows it on what's playing right away, and below it are Disable and every subtitle track, with a dot on the one showing. With nothing playing those entries are grayed out. Without the engine, Subtitle still opens VLC's full menu.
 - With the engine, a title that FriBidi fails to reorder is drawn as it is. VLC's skin engine drew whatever was in FriBidi's output buffer instead.
 - With the engine, Media has Open Capture Device and Open Recent Media where VLC's standard Media menu has them. Open Recent Media lists the last ten files VLC played, newest first, follows the privacy settings in Preferences (its filter and turning the list off) and is grayed out while the list is empty. Tools has Effects and Filters and Bookmarks in their usual places now. Without the engine, Media and Tools hold only what VLC's own skin engine can run, so Tools no longer ends with a stray divider.
 - With the engine, the seek bar shows a small gap where each chapter starts, and hovering it shows the time under the pointer, as VLC's standard seek bar does. The marks follow title and edition changes, MKV editions included, and a file without chapters gets none.

@@ -38,16 +38,17 @@ index cf8e597..f5f9f90 100644
  
  #endif
 diff --git a/commands/cmd_dialogs.hpp b/commands/cmd_dialogs.hpp
-index 8c2b39e..bf5b230 100644
+index 8c2b39e..5be85c0 100644
 --- a/commands/cmd_dialogs.hpp
 +++ b/commands/cmd_dialogs.hpp
-@@ -53,6 +53,9 @@ DEFC( Net,                showNet( true ) )
+@@ -53,6 +53,10 @@ DEFC( Net,                showNet( true ) )
  DEFC( Messages,           showMessages() )
  DEFC( Prefs,              showPrefs() )
  DEFC( FileInfo,           showFileInfo() )
 +DEFC( Extended,           showExtended() )
 +DEFC( Bookmarks,          showBookmarks() )
 +DEFC( Capture,            showCapture() )
++DEFC( Subtitle,           showSubtitle() )
  
  DEFC( Add,                showFile( false ) )
  DEFC( PlaylistLoad,       showPlaylistLoad() )
@@ -294,14 +295,16 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
-index d4e6044..28bbd79 100644
+index d4e6044..fbccb73 100644
 --- a/parser/interpreter.cpp
 +++ b/parser/interpreter.cpp
-@@ -44,6 +44,81 @@
+@@ -44,6 +44,103 @@
  #include "../src/vlcproc.hpp"
  
  #include <new>
 +#include <sstream>
++#include <vlc_input.h>
++#include <vlc_playlist.h>
 +
 +/* Nocturne: skin options the engine keeps. "option.<name>" in a visible or state expression reads one,
 + * "option.toggle(<name>)" flips it, and the names that are on are saved, space separated, in the
@@ -375,11 +378,31 @@ index d4e6044..28bbd79 100644
 +    virtual void execute() { }
 +    virtual std::string getType() const { return "recent media"; }
 +};
++
++/* Nocturne: vlc.subtitleTracks() marks the PopupMenu item that turns subtitles off; the popup lists
++ * the subtitle tracks after it each time it opens (Popup::addItem looks for this type) */
++class CmdSubtitleTracks: public CmdGeneric
++{
++public:
++    CmdSubtitleTracks( intf_thread_t *pIntf ): CmdGeneric( pIntf ) { }
++    virtual ~CmdSubtitleTracks() { }
++    virtual void execute()
++    {
++        input_thread_t *pInput = playlist_CurrentInput( getPL() );
++        if( !pInput )
++            return;
++        // -1 is the "Disable" choice of spu-es, as in Qt's Sub Track menu
++        var_SetInteger( pInput, "spu-es", -1 );
++        msg_Dbg( getIntf(), "subtitles: off" );
++        vlc_object_release( pInput );
++    }
++    virtual std::string getType() const { return "subtitle tracks"; }
++};
 +}
  
  
  Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
-@@ -65,6 +140,10 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -65,6 +162,12 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "dialogs.messages()", CmdDlgMessages )
      REGISTER_CMD( "dialogs.prefs()", CmdDlgPrefs )
      REGISTER_CMD( "dialogs.fileInfo()", CmdDlgFileInfo )
@@ -387,10 +410,12 @@ index d4e6044..28bbd79 100644
 +    REGISTER_CMD( "dialogs.bookmarks()", CmdDlgBookmarks )
 +    REGISTER_CMD( "dialogs.capture()", CmdDlgCapture )
 +    REGISTER_CMD( "vlc.recentMedia()", CmdRecentMedia )
++    REGISTER_CMD( "dialogs.subtitle()", CmdDlgSubtitle )
++    REGISTER_CMD( "vlc.subtitleTracks()", CmdSubtitleTracks )
      REGISTER_CMD( "dialogs.streamingWizard()", CmdDlgStreamingWizard )
  
      REGISTER_CMD( "dialogs.popup()", CmdDlgShowPopupMenu )
-@@ -99,6 +178,9 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -99,6 +202,9 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "vlc.stop()", CmdStop )
      REGISTER_CMD( "vlc.faster()", CmdFaster )
      REGISTER_CMD( "vlc.slower()", CmdSlower )
@@ -400,7 +425,7 @@ index d4e6044..28bbd79 100644
      REGISTER_CMD( "vlc.mute()", CmdMute )
      REGISTER_CMD( "vlc.volumeUp()", CmdVolumeUp )
      REGISTER_CMD( "vlc.volumeDown()", CmdVolumeDown )
-@@ -325,6 +407,25 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
+@@ -325,6 +431,25 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
              }
          }
      }
@@ -426,7 +451,7 @@ index d4e6044..28bbd79 100644
  
      if( pCommand )
      {
-@@ -486,6 +587,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
+@@ -486,6 +611,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
                      return NULL;
                  }
              }
@@ -438,10 +463,52 @@ index d4e6044..28bbd79 100644
              {
                  msg_Err( getIntf(), "cannot resolve boolean variable: %s",
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..9a80901 100644
+index 465e310..80833f7 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
-@@ -122,13 +122,14 @@ Dialogs::~Dialogs()
+@@ -30,6 +30,7 @@
+ #include "../commands/cmd_playlist.hpp"
+ #include "../commands/cmd_playtree.hpp"
+ #include <vlc_playlist.h>
++#include <vlc_input.h>
+ #include <vlc_modules.h>
+ #include <vlc_url.h>
+ 
+@@ -99,6 +100,33 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
+ }
+ 
+ 
++/// Nocturne: Qt's DialogsProvider::loadSubtitlesFile, for files picked in the generic dialog (URIs)
++void Dialogs::showSubtitleCB( intf_dialog_args_t *pArg )
++{
++    intf_thread_t *pIntf = (intf_thread_t *)pArg->p_arg;
++    if( !pArg->i_results )
++        return;
++    input_thread_t *pInput = playlist_CurrentInput( pl_Get( pIntf ) );
++    if( !pInput )
++    {
++        msg_Warn( pIntf, "subtitle file: nothing is playing" );
++        return;
++    }
++    for( int i = 0; i < pArg->i_results; i++ )
++    {
++        const char *psz_uri = pArg->psz_results[i];
++        if( !psz_uri )
++            continue;
++        // forced, so it shows at once, and VLC says on the video that it was added
++        if( input_AddSlave( pInput, SLAVE_TYPE_SPU, psz_uri, true, true, false ) )
++            msg_Warn( pIntf, "unable to load subtitles from '%s'", psz_uri );
++        else
++            msg_Dbg( pIntf, "subtitle file: added %s", psz_uri );
++    }
++    vlc_object_release( pInput );
++}
++
++
+ /// Callback called when the popup menu is requested
+ static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
+                         vlc_value_t old_val, vlc_value_t new_val, void *param )
+@@ -122,13 +150,14 @@ Dialogs::~Dialogs()
  {
      if( m_pProvider && m_pModule )
      {
@@ -460,7 +527,7 @@ index 465e310..9a80901 100644
      }
  }
  
-@@ -319,6 +320,34 @@ void Dialogs::showFileInfo()
+@@ -319,6 +348,51 @@ void Dialogs::showFileInfo()
  }
  
  
@@ -492,14 +559,31 @@ index 465e310..9a80901 100644
 +}
 +
 +
++void Dialogs::showSubtitle()
++{
++    // Qt opens this only while something plays (its Subtitle menu grays the entry otherwise)
++    input_thread_t *pInput = playlist_CurrentInput( pl_Get( getIntf() ) );
++    if( !pInput )
++    {
++        msg_Dbg( getIntf(), "subtitle file: nothing is playing" );
++        return;
++    }
++    vlc_object_release( pInput );
++    showFileGeneric( _("Open subtitles..."),
++                     std::string( _("Subtitle files") ) + " |" EXTENSIONS_SUBTITLE "|" +
++                     _("All files") + " |*",
++                     showSubtitleCB, kOPEN );
++}
++
++
  void Dialogs::showStreamingWizard()
  {
      if( m_pProvider && m_pProvider->pf_show_dialog )
 diff --git a/src/dialogs.hpp b/src/dialogs.hpp
-index 1a65c04..28215aa 100644
+index 1a65c04..4145a85 100644
 --- a/src/dialogs.hpp
 +++ b/src/dialogs.hpp
-@@ -83,6 +83,15 @@ public:
+@@ -83,6 +83,18 @@ public:
      /// Show the FileInfo dialog
      void showFileInfo();
  
@@ -512,9 +596,22 @@ index 1a65c04..28215aa 100644
 +    /// Nocturne: show the Open Media window on its Capture Device tab
 +    void showCapture();
 +
++    /// Nocturne: pick subtitle files and add them to what's playing, like Qt's Add Subtitle File
++    void showSubtitle();
++
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
+@@ -133,6 +145,9 @@ private:
+     /// Callback for the Save Playlist dialog
+     static void showPlaylistSaveCB( intf_dialog_args_t *pArg );
+ 
++    /// Nocturne: callback of the Add Subtitle File dialog
++    static void showSubtitleCB( intf_dialog_args_t *pArg );
++
+     /// Dialogs provider module
+     intf_thread_t *m_pProvider;
+     module_t *m_pModule;
 diff --git a/src/fsc_window.cpp b/src/fsc_window.cpp
 index 00955cc..cfbfe13 100644
 --- a/src/fsc_window.cpp
@@ -730,16 +827,23 @@ index 3aff7ba..17e8ee9 100644
      virtual void getMousePos( int &rXPos, int &rYPos ) const = 0;
  
 diff --git a/src/os_popup.hpp b/src/os_popup.hpp
-index ce02aad..6cdb877 100644
+index ce02aad..fd38a53 100644
 --- a/src/os_popup.hpp
 +++ b/src/os_popup.hpp
-@@ -52,6 +52,14 @@ public:
+@@ -52,6 +52,21 @@ public:
      /// Return the position of the item identified by the given id
      virtual int getPosFromId( int id ) const = 0;
  
 +    /// Nocturne: a submenu of recent media at pos, filled each time the popup opens; a plain
 +    /// item where the OS popup has no such submenu
 +    virtual void addRecentMedia( const std::string &rLabel, int pos ) { addItem( rLabel, pos ); }
++
++    /// Nocturne: the Disable item at pos, followed by one entry per subtitle track, filled each
++    /// time the popup opens; just the Disable item where the OS popup can't add the tracks
++    virtual void addSubtitleTracks( const std::string &rLabel, int pos ) { addItem( rLabel, pos ); }
++
++    /// Nocturne: an item the OS popup grays while nothing plays, where it can
++    virtual void addInputItem( const std::string &rLabel, int pos ) { addItem( rLabel, pos ); }
 +
 +    /// Nocturne: run a chosen item that has no position (a recent media entry), returning
 +    /// false when the id isn't one
@@ -749,10 +853,10 @@ index ce02aad..6cdb877 100644
      OSPopup( intf_thread_t *pIntf ): SkinObject( pIntf ) { }
  };
 diff --git a/src/popup.cpp b/src/popup.cpp
-index 1001f3f..009a200 100644
+index 1001f3f..0e01c88 100644
 --- a/src/popup.cpp
 +++ b/src/popup.cpp
-@@ -58,7 +58,11 @@ void Popup::hide()
+@@ -58,7 +58,17 @@ void Popup::hide()
  
  void Popup::addItem( const std::string &rLabel, CmdGeneric &rCmd, int pos )
  {
@@ -760,12 +864,18 @@ index 1001f3f..009a200 100644
 +    // Nocturne: vlc.recentMedia() is a submenu the OS popup fills when it opens
 +    if( rCmd.getType() == "recent media" )
 +        m_pOsPopup->addRecentMedia( rLabel, pos );
++    // and vlc.subtitleTracks() is the Disable item, with the subtitle tracks after it
++    else if( rCmd.getType() == "subtitle tracks" )
++        m_pOsPopup->addSubtitleTracks( rLabel, pos );
++    // Add Subtitle File needs something playing, as in Qt's Subtitle menu
++    else if( rCmd.getType() == "Subtitle dialog" )
++        m_pOsPopup->addInputItem( rLabel, pos );
 +    else
 +        m_pOsPopup->addItem( rLabel, pos );
      m_actions[pos] = &rCmd;
  }
  
-@@ -72,6 +76,8 @@ void Popup::addSeparator( int pos )
+@@ -72,6 +82,8 @@ void Popup::addSeparator( int pos )
  
  void Popup::handleEvent( const EvtMenu &rEvent )
  {
@@ -2351,16 +2461,18 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..e44bf2c 100644
+index f508b58..ea2ec39 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
-@@ -25,14 +25,186 @@
+@@ -25,14 +25,191 @@
  
  #include "win32_popup.hpp"
  #include "win32_factory.hpp"
 +#include "../src/vlcproc.hpp"
 +#include "../commands/cmd_add_item.hpp"
 +#include <vlc_url.h>
++#include <vlc_input.h>
++#include <vlc_playlist.h>
 +#include <math.h>
 +#include <wchar.h>
  
@@ -2380,6 +2492,9 @@ index f508b58..e44bf2c 100644
 +    bool s_darkMenus = false;
 +    // IDs of the Open Recent Media entries, far above the item positions the other items use as IDs
 +    const int kRecentFirstId = 0x7F00;
++    // and of the subtitle track entries, below those
++    const int kSubFirstId = 0x7E00;
++    const size_t kSubMax = 200;
 +    // DPI of the monitor the open menu is on; menu fonts and padding follow it
 +    UINT s_menuDpi = 96;
 +    intf_thread_t *s_pIntf = NULL;
@@ -2538,11 +2653,11 @@ index f508b58..e44bf2c 100644
  Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
 -    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow )
 +    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow ), m_dark( false ), m_hBackground( NULL ),
-+      m_measuredDpi( 0 ), m_hRecent( NULL )
++      m_measuredDpi( 0 ), m_hRecent( NULL ), m_subAnchor( -1 )
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +214,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +219,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
@@ -2563,7 +2678,7 @@ index f508b58..e44bf2c 100644
  }
  
  
-@@ -49,14 +235,162 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +240,283 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -2578,6 +2693,7 @@ index f508b58..e44bf2c 100644
 +    s_darkMenus = m_dark;
 +    // before measuring: the new entries get measured at the menu's DPI anyway
 +    fillRecentMedia();
++    fillSubtitleTracks();
 +    if( m_dark )
 +    {
 +        s_menuDpi = dpiAt( xPos, yPos );
@@ -2714,8 +2830,128 @@ index f508b58..e44bf2c 100644
 +}
 +
 +
++void Win32Popup::addSubtitleTracks( const std::string &rLabel, int pos )
++{
++    addItem( rLabel, pos );
++    m_subAnchor = pos;
++    // a dot rather than a tick when Windows draws the menu, as for any one-of-many choice
++    MENUITEMINFO info;
++    info.cbSize = sizeof( info );
++    info.fMask = MIIM_FTYPE;
++    if( GetMenuItemInfo( m_hMenu, pos, FALSE, &info ) )
++    {
++        info.fType |= MFT_RADIOCHECK;
++        SetMenuItemInfo( m_hMenu, pos, FALSE, &info );
++    }
++}
++
++
++void Win32Popup::addInputItem( const std::string &rLabel, int pos )
++{
++    addItem( rLabel, pos );
++    m_inputItems.push_back( pos );
++}
++
++
++void Win32Popup::fillSubtitleTracks()
++{
++    if( m_subAnchor < 0 && m_inputItems.empty() )
++        return;
++    for( size_t i = 0; i < m_subTracks.size(); i++ )
++        DeleteMenu( m_hMenu, kSubFirstId + i, MF_BYCOMMAND );
++    m_subTracks.clear();
++    m_subLabels.clear();
++    std::vector<std::string> names;
++    int64_t current = -1;
++    input_thread_t *pInput = playlist_CurrentInput( getPL() );
++    bool playing = pInput != NULL;
++    if( pInput )
++    {
++        // Qt's Sub Track menu: the choices of spu-es, "Disable" (-1) first, which the item above is
++        vlc_value_t val, text;
++        if( m_subAnchor >= 0 &&
++            var_Change( pInput, "spu-es", VLC_VAR_GETCHOICES, &val, &text ) == VLC_SUCCESS )
++        {
++            for( int i = 0; i < val.p_list->i_count && m_subTracks.size() < kSubMax; i++ )
++            {
++                if( val.p_list->p_values[i].i_int < 0 )
++                    continue;
++                const char *psz = text.p_list->p_values[i].psz_string;
++                m_subTracks.push_back( val.p_list->p_values[i].i_int );
++                names.push_back( psz ? psz : "" );
++            }
++            var_FreeList( &val, &text );
++            current = var_GetInteger( pInput, "spu-es" );
++        }
++        vlc_object_release( pInput );
++    }
++    for( size_t i = 0; i < m_inputItems.size(); i++ )
++        EnableMenuItem( m_hMenu, m_inputItems[i], MF_BYCOMMAND | ( playing ? MF_ENABLED : MF_GRAYED ) );
++    if( m_subAnchor < 0 )
++        return;
++
++    // the tracks go right after the Disable item, wherever the theme put it
++    int at = -1;
++    int count = GetMenuItemCount( m_hMenu );
++    for( int i = 0; i < count && at < 0; i++ )
++    {
++        MENUITEMINFOW info;
++        info.cbSize = sizeof( info );
++        info.fMask = MIIM_ID;
++        if( GetMenuItemInfoW( m_hMenu, i, TRUE, &info ) && (int)info.wID == m_subAnchor )
++            at = i;
++    }
++    if( at < 0 )
++        return;
++    for( size_t i = 0; i < m_subTracks.size(); i++ )
++    {
++        wchar_t *wide = ToT( names[i].c_str() );
++        std::wstring name( wide ? wide : L"" );
++        free( wide );
++        if( name.empty() )
++        {
++            wchar_t number[24];
++            swprintf( number, 24, L"Track %u", (unsigned)( i + 1 ) );
++            name = number;
++        }
++        std::wstring label;
++        for( size_t c = 0; c < name.size(); c++ )
++        {
++            label += name[c];
++            if( name[c] == L'&' )
++                label += L'&';
++        }
++        MENUITEMINFO menuItem;
++        menuItem.cbSize = sizeof( MENUITEMINFO );
++        menuItem.fMask = MIIM_ID | MIIM_FTYPE | MIIM_STATE;
++        menuItem.wID = kSubFirstId + i;
++        menuItem.fType = MFT_RADIOCHECK;
++        menuItem.fState = m_subTracks[i] == current ? MFS_CHECKED : MFS_UNCHECKED;
++        setLabel( menuItem, m_subLabels, label.c_str() );
++        InsertMenuItem( m_hMenu, at + 1 + i, TRUE, &menuItem );
++    }
++    // Disable is checked while no track shows, and grayed with no tracks to choose from
++    bool tracks = !m_subTracks.empty();
++    CheckMenuItem( m_hMenu, m_subAnchor, MF_BYCOMMAND | ( tracks && current < 0 ? MF_CHECKED : MF_UNCHECKED ) );
++    EnableMenuItem( m_hMenu, m_subAnchor, MF_BYCOMMAND | ( tracks ? MF_ENABLED : MF_GRAYED ) );
++    msg_Dbg( getIntf(), "subtitle tracks: %u, current %lld", (unsigned)m_subTracks.size(), (long long)current );
++}
++
++
 +bool Win32Popup::runExtraItem( int id )
 +{
++    if( id >= kSubFirstId && id < kSubFirstId + (int)m_subTracks.size() )
++    {
++        int64_t track = m_subTracks[id - kSubFirstId];
++        input_thread_t *pInput = playlist_CurrentInput( getPL() );
++        if( pInput )
++        {
++            var_SetInteger( pInput, "spu-es", track );
++            msg_Dbg( getIntf(), "subtitle tracks: picked %lld", (long long)track );
++            vlc_object_release( pInput );
++        }
++        return true;
++    }
 +    if( !m_hRecent || id < kRecentFirstId || id >= kRecentFirstId + (int)m_recentMrls.size() )
 +        return false;
 +    // Qt's RecentsMRL::playMRL: add it to the playlist and play it; Qt moves it to the top when it starts
@@ -2726,7 +2962,7 @@ index f508b58..e44bf2c 100644
  }
  
  
-@@ -72,12 +406,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +532,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
      menuItem.cbSize = sizeof( MENUITEMINFO );
  //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
@@ -2745,7 +2981,7 @@ index f508b58..e44bf2c 100644
  }
  
  
-@@ -87,19 +424,132 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +550,147 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
@@ -2831,6 +3067,21 @@ index f508b58..e44bf2c 100644
 +                format |= DT_HIDEPREFIX;
 +            DrawTextW( hdc, label, -1, &text, format );
 +            SelectObject( hdc, oldFont );
++            // Nocturne: the current subtitle track gets a dot in the margin, as Fusion marks Qt's
++            // one-of-many menu items
++            if( pDraw->itemState & ODS_CHECKED )
++            {
++                COLORREF color = disabled ? kTextDisabled : selected ? textOn( accentColor() ) : kText;
++                int cx = r.left + scaled( 14 ), cy = ( r.top + r.bottom ) / 2, rad = scaled( 3 );
++                HBRUSH brush = CreateSolidBrush( color );
++                HPEN pen = CreatePen( PS_SOLID, 1, color );
++                HGDIOBJ oldBrush = SelectObject( hdc, brush ), oldPen = SelectObject( hdc, pen );
++                Ellipse( hdc, cx - rad, cy - rad, cx + rad + 1, cy + rad + 1 );
++                SelectObject( hdc, oldBrush );
++                SelectObject( hdc, oldPen );
++                DeleteObject( brush );
++                DeleteObject( pen );
++            }
 +            // Nocturne: a submenu's arrow (Open Recent Media) in the text color; clipping the item
 +            // afterwards keeps Windows from drawing its own dark-on-dark arrow over it
 +            if( hasSubmenu( (HMENU)pDraw->hwndItem, pDraw->itemData ) )
@@ -2881,27 +3132,34 @@ index f508b58..e44bf2c 100644
      }
      return i;
 diff --git a/win32/win32_popup.hpp b/win32/win32_popup.hpp
-index d79eb9b..0d7449a 100644
+index d79eb9b..1f709a0 100644
 --- a/win32/win32_popup.hpp
 +++ b/win32/win32_popup.hpp
-@@ -26,6 +26,9 @@
+@@ -26,6 +26,10 @@
  
  #include "../src/os_popup.hpp"
  #include <windows.h>
 +#include <list>
 +#include <string>
 +#include <vector>
++#include <stdint.h>
  
  
  /// Win32 implementation of OSPopup
-@@ -51,11 +54,43 @@ public:
+@@ -51,11 +55,59 @@ public:
      /// Return the position of the item identified by the given id
      virtual int getPosFromId( int id ) const { return id; }
  
 +    /// Nocturne: Open Recent Media, a submenu rebuilt from VLC's recent list each time the menu opens
 +    virtual void addRecentMedia( const std::string &rLabel, int pos );
 +
-+    /// Nocturne: play the recent media entry with this id
++    /// Nocturne: the Disable item, with the subtitle tracks listed after it each time the menu opens
++    virtual void addSubtitleTracks( const std::string &rLabel, int pos );
++
++    /// Nocturne: an item grayed while nothing plays (Add Subtitle File)
++    virtual void addInputItem( const std::string &rLabel, int pos );
++
++    /// Nocturne: play the recent media entry, or switch to the subtitle track, with this id
 +    virtual bool runExtraItem( int id );
 +
 +    /// Draw dark popup menus: handles WM_MEASUREITEM, WM_DRAWITEM and WM_ENTERIDLE for the
@@ -2926,12 +3184,22 @@ index d79eb9b..0d7449a 100644
 +    HMENU m_hRecent;
 +    std::list<std::wstring> m_recentLabels;
 +    std::vector<std::string> m_recentMrls;
++    /// Nocturne: id of the subtitle Disable item (-1 without one), the spu-es values of the tracks
++    /// listed after it and their labels, and the items grayed while nothing plays
++    int m_subAnchor;
++    std::vector<int64_t> m_subTracks;
++    std::list<std::wstring> m_subLabels;
++    std::vector<int> m_inputItems;
 +
 +    /// Make Windows measure the items again (the menu opened on a monitor with another DPI)
 +    void remeasure( HMENU hMenu );
 +
 +    /// Nocturne: rebuild the Open Recent Media submenu, grayed when the list is empty
 +    void fillRecentMedia();
++
++    /// Nocturne: list the subtitle tracks after the Disable item with the current one checked, and
++    /// gray the items that need something playing when nothing does
++    void fillSubtitleTracks();
 +
 +    /// Nocturne: a menu item with this label, owner drawn when the menu is dark
 +    void setLabel( MENUITEMINFO &rItem, std::list<std::wstring> &rLabels, const wchar_t *pLabel );

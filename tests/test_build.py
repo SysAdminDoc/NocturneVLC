@@ -51,7 +51,8 @@ def test_engine_menus_open_over_stock_ones_that_hold_only_stock_actions():
     root = ET.fromstring(build(1.25)["theme.xml"])
     menus = {e.get("id"): [i.get("action") for i in e] for e in root.iter("PopupMenu")}
     # actions VLC's own skin engine drops (it then stops running every item after the dropped one)
-    engine_only = {"dialogs.capture()", "vlc.recentMedia()", "dialogs.extended()", "dialogs.bookmarks()"}
+    engine_only = {"dialogs.capture()", "vlc.recentMedia()", "dialogs.extended()", "dialogs.bookmarks()",
+                   "dialogs.subtitle()", "vlc.subtitleTracks()"}
     for stock in ("menu_media", "menu_tools"):
         assert not engine_only & set(menus[stock]), stock
         assert menus[stock][-1] is not None, f"{stock} ends with a divider"
@@ -61,6 +62,8 @@ def test_engine_menus_open_over_stock_ones_that_hold_only_stock_actions():
     assert media[net + 1:net + 4] == ["dialogs.capture()", "vlc.recentMedia()", None]
     assert media[-1] == "vlc.quit()"
     assert {"dialogs.extended()", "dialogs.bookmarks()"} <= set(menus["menu_tools_engine"])
+    # the engine lists the subtitle tracks after Disable each time the menu opens
+    assert menus["menu_subtitle_engine"] == ["dialogs.subtitle()", None, "vlc.subtitleTracks()"]
     for layout in root.iter("Layout"):
         buttons = [b for b in layout.iter("Button")]
         ids = [b.get("id") for b in buttons]
