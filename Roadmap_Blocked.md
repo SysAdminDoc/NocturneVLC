@@ -29,7 +29,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Why: Pillow 13.0.0 is hit by GHSA-rr9w-vmjp-9cg9 (ImageMath divide crash). Nocturne never calls ImageMath and Pillow is only used at build time, but the pin keeps two Dependabot alerts open.
   Evidence: Pillow's repo advisory GHSA-rr9w-vmjp-9cg9 (patched in 13.1.0); Pillow RELEASING.md (releases on January 2).
   Touches: `requirements.txt`.
-  Acceptance: `pip install -r requirements-dev.txt` gets Pillow 13.1.0, the tests pass, all five scales build, and both alerts close.
+  Acceptance: `pip install -r requirements-dev.txt` gets Pillow 13.1.0, the tests pass, every scale builds, and both alerts close.
   Complexity: S
   Blocked: Pillow 13.1.0 isn't on PyPI yet (still 13.0.0 on 2026-12-31); Pillow releases on January 2.
   Recommendation: bump the pin the day it's published. GitHub's global advisory lists no patched version (checked 2026-12-31) while Pillow's own advisory names 13.1.0, so if the alerts stay open after the bump, dismiss them as fixed in 13.1.0.
@@ -72,13 +72,13 @@ Items that need something from outside the code: a release that hasn't happened,
   Recommendation: rebase the day the tag appears; the patch touches no file 3.0.25 is expected to change.
 
 - [ ] P3: List the skin where VLC users look
-  Why: VideoLAN's skins page sends new skins to VLC Addons, and awesome-vlc is the most watched VLC list. Recommend: upload the five `.vlt` files to VLC Addons now, since the skin works without the engine, and wait on awesome-vlc until signing lands so new users don't meet SmartScreen first.
+  Why: VideoLAN's skins page sends new skins to VLC Addons, and awesome-vlc is the most watched VLC list. Recommend: upload the `.vlt` files to VLC Addons now, since the skin works without the engine, and wait on awesome-vlc until signing lands so new users don't meet SmartScreen first.
   Evidence: videolan.org/vlc/skins.html ("Please use VLC Addons website to upload and share them"); mfkl/awesome-vlc README.
   Touches: `README.md` (link to the Addons page once it exists).
   Acceptance: the skin has a VLC Addons page linked from the README, and an awesome-vlc entry is proposed after the installer is signed.
   Complexity: S
   Blocked: uploading to VLC Addons needs the maintainer's account there and a yes to publishing.
-  Recommendation: upload the five .vlt files to VLC Addons now (they work without the engine) and hold the awesome-vlc entry until the installer is signed.
+  Recommendation: upload the .vlt files to VLC Addons now (they work without the engine) and hold the awesome-vlc entry until the installer is signed.
 
 - [ ] P3: Report VLC 4's skin unpacking bug upstream
   Why: VLC 4 nightlies (checked 2026-12-30, build 0299ae9a) can't load any .vlt that holds a folder, VLC's own default.vlt included ("failed to create directory tree for ...\vlt2/default/subX/about.png"). `ThemeLoader::unarchive` joins member names onto the backslash temp path with "/", and `vlc_mkdir_parent` (src/misc/filesystem.c) splits on backslashes only, so when the folder entry comes first the temp folder itself is never made. A .vlt with no folders stalled in that build: VLC 4 ran with no window and no log for minutes (about 8 seconds of CPU in the first 40), even for a .vlt holding only an 80 KB theme.xml, gzip or plain tar, while the same theme.xml unpacked opened at once. The 2026-12-31 nightly (f39ad75c) no longer stalls: Nocturne's flat .vlt unpacks and draws, but default.vlt still fails with the same "failed to create directory tree" line. VLC 4 also plays video in a separate window under skins2, which is why Setup leaves VLC 4 on its own interface.
