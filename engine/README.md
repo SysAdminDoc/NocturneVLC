@@ -27,7 +27,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - A skin change keeps every window where it is. skins2 put the windows back where they were when VLC last closed, because the new skin reads their places from vlcrc and only an exit saved them there.
 - The fullscreen controls keep working after a skin change, and they move over the video on whichever monitor it's playing on. skins2 unhooked them until VLC restarted.
 - Quitting VLC unhooks the right-click menu before VLC's dialogs close, as VLC's master branch does (commit da7f89c). A menu request while VLC was closing could reach dialogs that were already gone.
-- Skin files whose DOCTYPE could pull local files into the skin are refused: anything but VLC's own skin DTD, an internal subset that declares entities, or a file that isn't UTF-8. skins2 reads skins with their DTD on, and VideoLAN's fix only lands in VLC 4. A refused skin is logged in Tools > Messages and handled like any broken skin.
+- Skin files whose DOCTYPE could pull local files into the skin are refused. The engine accepts only VLC's own skin DTD, and it also refuses an internal subset that declares entities and any file that isn't UTF-8. skins2 reads skins with their DTD on, and VideoLAN's fix only lands in VLC 4. A refused skin is logged in Tools > Messages and handled like any broken skin.
 
 Any skins2 skin works with it, not just Nocturne.
 

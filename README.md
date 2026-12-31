@@ -35,7 +35,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
 - Media has Open Recent Media and Open Capture Device, like VLC's standard Media menu (with the engine).
-- A Subtitle menu of its own with the engine: Add Subtitle File, then every subtitle track of what's playing with the current one marked. Without the engine, Subtitle opens VLC's full menu.
+- Subtitle has Add Subtitle File and every subtitle track of what's playing, with the current one marked (with the engine). Without the engine it opens VLC's full menu.
 - Builds for every Windows display scale from 100% to 300%, each drawn at its own size, so text and icons stay sharp. Drag VLC to a monitor with another scale and it switches to that monitor's size on its own, in the same spot and without stopping what's playing (with the engine).
 - Dark by default, plus a light version and a true-black one for OLED screens. Setup asks which you want.
 
