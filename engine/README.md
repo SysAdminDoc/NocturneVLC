@@ -26,6 +26,8 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - Moving the main window to a monitor with another scale loads the build of the skin made for that scale, once the drag ends. The engine looks next to the current skin file for one named the same with the new scale's percentage (`Nocturne-125.vlt` next to `Nocturne-100.vlt`), keeps the window's place and scales its size to match. A skin without such files stays as it is, so any skin can opt in by naming its builds that way. The engine picks the nearest of the scales Windows offers up to 300%: 100, 125, 150, 175, 200, 225, 250 and 300.
 - A skin change keeps every window where it is. skins2 put the windows back where they were when VLC last closed, because the new skin reads their places from vlcrc and only an exit saved them there.
 - The fullscreen controls keep working after a skin change, and they move over the video on whichever monitor it's playing on. skins2 unhooked them until VLC restarted.
+- Quitting VLC unhooks the right-click menu before VLC's dialogs close, as VLC's master branch does (commit da7f89c). A menu request while VLC was closing could reach dialogs that were already gone.
+- Skin files whose DOCTYPE could pull local files into the skin are refused: anything but VLC's own skin DTD, an internal subset that declares entities, or a file that isn't UTF-8. skins2 reads skins with their DTD on, and VideoLAN's fix only lands in VLC 4. A refused skin is logged in Tools > Messages and handled like any broken skin.
 
 Any skins2 skin works with it, not just Nocturne.
 
@@ -35,7 +37,7 @@ The engine answers to the same names as skins2 (`skins2` and `skins`) with a pri
 
 If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit VLC or VLC 4 can't load it, so the installer leaves it out for them.
 
-Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see `VLC_PLUGIN_PATH` too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it.
+Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see `VLC_PLUGIN_PATH` too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it. After a VLC update the engine rewrites that cache in the background the first time VLC starts with the skin.
 
 VLC 4's test builds (checked December 31, 2026) draw Nocturne but play the video in a window of their own, which is why Setup leaves VLC 4 on its own interface.
 
