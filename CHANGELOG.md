@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After a VLC update, the engine rewrites the plugin cache in its own folder the first time VLC starts with the skin. VLC throws out a cache made for another version, so until Setup ran again, every 64-bit program built on VLC 3 went back to opening the engine just to list it. The engine runs VLC's own `vlc-cache-gen` for its folder in the background, with no window, and Tools > Messages says whether the cache was current, rewritten or missing.
 - The engine refuses skin files whose DOCTYPE could pull local files into the skin: anything but VLC's own skin DTD, an internal subset with entities, or a file that isn't UTF-8. VLC's skin engine reads skins with their DTD on, and VideoLAN's fix for that only lands in VLC 4. Nocturne, VLC's default skin, its Winamp 2 adapter and skins like eDark use VLC's DTD and load as before. A refused skin is logged in Tools > Messages and handled like any broken skin.
 - The light colors meet WCAG contrast now. The orange is a deeper burnt orange, and the empty seek and volume tracks and the dimmer labels are darker. The playing playlist row (selected or not), "Continue where you left off", the EQ switch when it's off and "Nothing playing" were all too faint before. Dark and true black don't change.
 - With the engine, quitting VLC unhooks the right-click menu before it closes VLC's dialogs, as VLC's master branch now does (commit da7f89c). A menu request from the video while VLC was closing could reach dialogs that were already gone.

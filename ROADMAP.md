@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P2: Refresh the engine folder's plugin cache after a VLC update
-  Why: VLC only accepts a `plugins.dat` whose header names the running version. After VLC updates past 3.0.24, every 64-bit program built on libVLC goes back to loading the engine DLL to scan its folder, until Nocturne's Setup runs again.
-  Evidence: `src/modules/cache.c:65` (`#define CACHE_STRING "cache "PACKAGE_NAME" "PACKAGE_VERSION`) and the header check at 391-398. `src/modules/bank.c` loads any plugin it has no cache entry for with `module_InitDynamic`.
-  Touches: `engine/nocturne-engine.patch` (`src/skin_main.cpp`: compare the engine folder's `plugins.dat` header with "cache vlc " plus the running version, and when they differ start `<VLC folder>\vlc-cache-gen.exe "<engine folder>"` hidden with `CREATE_NO_WINDOW`, once per start). The running version has to come from `libvlccore.dll`'s version resource (`FindResource` and `LoadResource` on the loaded module, kernel32 only): libvlccore exports no version call, `PACKAGE_VERSION` is fixed at build time, and `ALLOWED_IMPORTS` in `tools/build_engine.py` has no `version.dll`.
-  Acceptance: with the header's version edited to another one, a single VLC start under the skin rewrites `plugins.dat` with the running version and no window flashes. A start with a current cache starts nothing. A missing `plugins.dat`, a missing `vlc-cache-gen.exe` or an unreadable version resource leaves VLC starting as it does today. The log says which happened, and `check_dll` still passes.
-  Complexity: M
-
 - [ ] P2: Tell people on VLC older than 3.0.24 to update
   Why: VLC 3.0.23 and earlier carry the skin archive path traversal and heap overflow that 3.0.24 fixed, and 32-bit or hand installs run that stock skins2. Setup only checks that the version starts with "3.".
   Evidence: VideoLAN SB-VLC-3024 ("Affected versions : VLC media player 3.0.23 and earlier"); `installer/Nocturne.iss:243`, where the version is only read for 64-bit VLC (the 32-bit branch at 238 returns first).

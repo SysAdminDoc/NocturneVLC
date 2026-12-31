@@ -521,10 +521,143 @@ index 3aff7ba..17e8ee9 100644
      virtual void getMousePos( int &rXPos, int &rYPos ) const = 0;
  
 diff --git a/src/skin_main.cpp b/src/skin_main.cpp
-index 69bbf0f..434a7b6 100644
+index 69bbf0f..c6af4a0 100644
 --- a/src/skin_main.cpp
 +++ b/src/skin_main.cpp
-@@ -514,29 +514,22 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
+@@ -57,6 +57,122 @@
+ #include "../commands/cmd_resize.hpp"
+ #include "../commands/cmd_on_top.hpp"
+ 
++#ifdef _WIN32
++#include <cctype>
++#include <cstdio>
++#include <cstring>
++#include <string>
++#include <vector>
++#include <windows.h>
++#include <vlc_charset.h>
++
++/* Nocturne: VLC only accepts a plugins.dat whose header names the running version ("cache vlc 3.0.24", see
++ * src/modules/cache.c), so after a VLC update every libVLC program scans the engine folder and loads the engine
++ * DLL again until Setup runs. When the engine folder's cache names another version, VLC's own cache tool rewrites
++ * it, hidden, once per start. The running version comes from libvlccore.dll's version resource: libvlccore
++ * exports no version call, and PACKAGE_VERSION is fixed when the engine is built. */
++static bool libvlccoreVersion( HMODULE core, std::string &version )
++{
++    HRSRC res = FindResourceW( core, MAKEINTRESOURCEW( 1 ), MAKEINTRESOURCEW( 16 ) ); // VS_VERSION_INFO, RT_VERSION
++    HGLOBAL mem = res ? LoadResource( core, res ) : NULL;
++    const BYTE *data = mem ? (const BYTE *)LockResource( mem ) : NULL;
++    if( !data )
++        return false;
++    DWORD size = SizeofResource( core, res );
++    for( DWORD i = 0; i + sizeof( VS_FIXEDFILEINFO ) <= size; i += 4 )
++    {
++        const VS_FIXEDFILEINFO *info = (const VS_FIXEDFILEINFO *)( data + i );
++        if( info->dwSignature != 0xFEEF04BD )
++            continue;
++        char buf[48];
++        int n = snprintf( buf, sizeof( buf ), "%u.%u.%u", HIWORD( info->dwFileVersionMS ),
++                          LOWORD( info->dwFileVersionMS ), HIWORD( info->dwFileVersionLS ) );
++        if( LOWORD( info->dwFileVersionLS ) )
++            snprintf( buf + n, sizeof( buf ) - n, ".%u", LOWORD( info->dwFileVersionLS ) );
++        version = buf;
++        return true;
++    }
++    return false;
++}
++
++static std::wstring folderOf( HMODULE module )
++{
++    wchar_t path[MAX_PATH];
++    DWORD n = GetModuleFileNameW( module, path, MAX_PATH );
++    if( n == 0 || n >= MAX_PATH )
++        return std::wstring();
++    std::wstring s( path, n );
++    return s.substr( 0, s.find_last_of( L"\\/" ) );
++}
++
++static void refreshPluginCache( intf_thread_t *pIntf )
++{
++    HMODULE self = NULL, core = GetModuleHandleW( L"libvlccore.dll" );
++    if( !core || !GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
++                                      GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                                      (LPCWSTR)(void *)refreshPluginCache, &self ) )
++        return;
++    std::wstring dir = folderOf( self ), vlcDir = folderOf( core );
++    if( dir.empty() || vlcDir.empty() )
++        return;
++
++    FILE *pFile = _wfopen( ( dir + L"\\plugins.dat" ).c_str(), L"rb" );
++    if( !pFile )
++    {
++        msg_Dbg( pIntf, "plugin cache: none in the engine folder, VLC scans it" );
++        return;
++    }
++    char head[64];
++    size_t got = fread( head, 1, sizeof( head ), pFile );
++    fclose( pFile );
++    std::string version;
++    if( !libvlccoreVersion( core, version ) )
++    {
++        msg_Warn( pIntf, "plugin cache: cannot read libvlccore's version, leaving the cache alone" );
++        return;
++    }
++    std::string want = "cache vlc " + version;
++    if( got > want.size() && memcmp( head, want.data(), want.size() ) == 0 &&
++        !( isdigit( (unsigned char)head[want.size()] ) || head[want.size()] == '.' ) )
++    {
++        msg_Dbg( pIntf, "plugin cache: current for VLC %s", version.c_str() );
++        return;
++    }
++    size_t shown = 0;
++    // the header text only: a binary subversion number follows it, and its first byte can be printable
++    while( shown < got && shown < 32 &&
++           ( isalnum( (unsigned char)head[shown] ) || head[shown] == ' ' || head[shown] == '.' ) )
++        shown++;
++    msg_Dbg( pIntf, "plugin cache: the engine folder's says \"%.*s\", VLC is %s", (int)shown, head,
++             version.c_str() );
++
++    std::wstring gen = vlcDir + L"\\vlc-cache-gen.exe";
++    if( GetFileAttributesW( gen.c_str() ) == INVALID_FILE_ATTRIBUTES )
++    {
++        msg_Warn( pIntf, "plugin cache: no vlc-cache-gen.exe next to libvlccore, leaving the cache alone" );
++        return;
++    }
++    std::wstring cmd = L"\"" + gen + L"\" \"" + dir + L"\"";
++    std::vector<wchar_t> line( cmd.begin(), cmd.end() );
++    line.push_back( L'\0' );
++    STARTUPINFOW si;
++    ZeroMemory( &si, sizeof( si ) );
++    si.cb = sizeof( si );
++    PROCESS_INFORMATION pi;
++    if( CreateProcessW( gen.c_str(), line.data(), NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, dir.c_str(),
++                        &si, &pi ) )
++    {
++        CloseHandle( pi.hThread );
++        CloseHandle( pi.hProcess );
++        char *psz_dir = FromWide( dir.c_str() );
++        msg_Dbg( pIntf, "plugin cache: rewriting it with vlc-cache-gen in %s", psz_dir ? psz_dir : "?" );
++        free( psz_dir );
++    }
++    else
++        msg_Warn( pIntf, "plugin cache: vlc-cache-gen did not start (error %lu)", GetLastError() );
++}
++#endif
++
+ //---------------------------------------------------------------------------
+ // Local prototypes
+ //---------------------------------------------------------------------------
+@@ -136,6 +252,9 @@ static int Open( vlc_object_t *p_this )
+     skin_load.intf = p_intf;
+     vlc_mutex_unlock( &skin_load.mutex );
+ 
++#ifdef _WIN32
++    refreshPluginCache( p_intf );
++#endif
+     return VLC_SUCCESS;
+ }
+ 
+@@ -514,29 +633,22 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
  vlc_module_begin ()
      set_category( CAT_INTERFACE )
      set_subcategory( SUBCAT_INTERFACE_MAIN )
