@@ -55,7 +55,7 @@ Windows' own file dialogs follow the Windows app mode (Settings > Personalizatio
 
 ## Building
 
-You'll need Python 3.13 and Git on `PATH`. Use a 64-bit mingw-w64 toolchain built for msvcrt, the C runtime VLC 3 uses on Windows. A UCRT build would put two C runtimes in one process.
+You'll need Python 3.13 or 3.14 and Git on `PATH`. Use a 64-bit mingw-w64 toolchain built for msvcrt, the C runtime VLC 3 uses on Windows. A UCRT build would put two C runtimes in one process.
 
 ### Default build with MSYS2
 
@@ -68,7 +68,7 @@ pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
 The script looks in `C:\msys64` unless you set `MSYS2_ROOT`. From the repo root, run
 
 ```
-py -3.13 tools/build_engine.py
+py -3.14 tools/build_engine.py
 ```
 
 Output goes to `build/engine/out`. `tools/release.py` runs this build and puts the DLL in the installer.
@@ -78,7 +78,7 @@ Output goes to `build/engine/out`. `tools/release.py` runs this build and puts t
 Put CMake and Ninja on `PATH`. Unpack `llvm-mingw-<date>-msvcrt-x86_64.zip` from the [llvm-mingw releases](https://github.com/mstorsjo/llvm-mingw/releases) and point the script at that folder.
 
 ```
-py -3.13 tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
+py -3.14 tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
 ```
 
 This puts the output in `build/engine-<folder name>/out`, keeping the release build separate. With llvm-mingw 20261215 (clang 23.1.8) and no MSYS2 on the PC, the DLL passed the import check and drew a Hebrew and Arabic title the same as the gcc build. The LLVM build links libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. They're Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one, and it doesn't ask for their license next to a program they're compiled into.

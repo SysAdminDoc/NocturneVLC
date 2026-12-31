@@ -17,10 +17,3 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 
 ## Research-Driven Additions
-
-- [ ] P3: Build on Python 3.14
-  Why: Python 3.13 no longer gets regular Windows installers, and the build's dependencies already ship wheels for 3.14.
-  Evidence: PEP 719 ("3.13.16: Thursday, 2026-10-01 (Final regular bugfix release with binary installers)"); PyPI lists `pillow-13.0.0-cp314-cp314-win_amd64.whl` and `resvg_py-0.6.0-cp310-abi3-win_amd64.whl`.
-  Touches: the `.venv`, README's Python line, the repo's working notes.
-  Acceptance: a fresh 3.14 venv installs `requirements-dev.txt`, the tests pass, and each build's `theme.xml` matches the 3.13 build byte for byte.
-  Complexity: S
