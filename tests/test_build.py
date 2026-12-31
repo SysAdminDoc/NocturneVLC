@@ -107,6 +107,18 @@ def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
         assert full.getpixel((x, bottom))[:3] == rgba(C.ACCENT)[:3]
 
 
+def test_generated_fonts_dont_change_with_the_clock(monkeypatch):
+    # fontTools stamps head.modified with the save time unless told not to, which made every build differ
+    from fontTools.ttLib.tables import _h_e_a_d
+
+    from nocturne import fonts as F
+    out = []
+    for stamp in (3_800_000_000, 3_900_000_000):
+        monkeypatch.setattr(_h_e_a_d, "timestampNow", lambda stamp=stamp: stamp)
+        out.append((F.time_font("Inter-Medium.ttf"), F.row_font("Inter-Regular.ttf", 13, 32)[0]))
+    assert out[0] == out[1]
+
+
 def test_vlt_has_theme_first(tmp_path):
     out = write_vlt(build(1.0), tmp_path / "Nocturne-100.vlt")
     with tarfile.open(out, "r:") as tf:

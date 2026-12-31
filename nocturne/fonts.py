@@ -16,7 +16,8 @@ from .raster import FONT_DIR
 
 
 def _load(name: str) -> TTFont:
-    return TTFont(str(FONT_DIR / name))
+    # keep Inter's own head.modified: fontTools stamps the save time by default, so no two builds matched
+    return TTFont(str(FONT_DIR / name), recalcTimestamp=False)
 
 
 def _rename(f: TTFont, family: str) -> None:
