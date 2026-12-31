@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P2: A-B loop in Advanced Controls
-  Why: VLC's standard advanced row is record, snapshot, A-B loop and frame by frame. Nocturne's has three of the four, and MPC-BE has had A-B repeat since 2021.
-  Evidence: `modules/gui/qt/components/controller.hpp:39` (`ADV_TB_DEFAULT "12;11;13;14"`) and `InputManager::setAtoB` in `modules/gui/qt/input_manager.cpp`; the MPC-BE changelog ("Added "Repeat A-B" functionality.").
-  Touches: `engine/nocturne-engine.patch` (`commands/cmd_input.cpp` a `vlc.abLoop()` command, `parser/interpreter.cpp`, `src/vlcproc.cpp` seeking back to A once the time passes B and clearing on a new input, two bool vars for the button's look), `nocturne/theme.py` (a three-state button in the advanced row before next frame, as in Qt), `tests/test_build.py`. Advanced Controls is already engine-only, so the stock skins2 line in "Limits of VLC skins" needs no change.
-  Acceptance: the first click marks A, the second marks B and playback loops between them, the third clears it. The button shows each state, a new file clears it, the row still fits at the minimum width (raise `MIN_W` and the installer's MinWidth together if it has to grow), and stock skins2 drops the button while the rest of the row stays where it is.
-  Complexity: M
-
 - [ ] P2: Seek bar shows the time under the pointer and chapter marks
   Why: VLC's own seek bar shows the time under the mouse and marks where chapters start. Nocturne's tooltip only shows elapsed and total time, and its bar has no marks. MPC-HC added a seekbar preview on 2026-12-17, and an r/VLC post about a seek-preview companion app was among the month's top posts.
   Evidence: `modules/gui/qt/util/input_slider.cpp:116` (TimeTooltip) and line 494 (`option.points << point.time`); MPC-HC 2.8.7 release notes; r/VLC top posts for 2026-12.

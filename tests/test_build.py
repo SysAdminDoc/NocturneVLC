@@ -88,8 +88,16 @@ def test_advanced_controls_toggle_from_the_view_menu_and_fit_at_the_smallest_wid
         assert byid[f"{p}_snap"].get("action") == "vlc.snapshot()"
         assert byid[f"{p}_frame"].get("action") == "vlc.nextFrame()"
         assert all(byid[f"{p}_{c}"].get("visible") == "option.advanced" for c in ("rec", "snap", "frame"))
+        # A-B loop sits between snapshot and next frame, as in VLC's own row, one button per state in one spot
+        ab = [byid[f"{p}_{c}"] for c in ("ab", "ab_a", "ab_on")]
+        assert {e.get("action") for e in ab} == {"vlc.abLoop()"} and len({e.get("x") for e in ab}) == 1
+        assert int(byid[f"{p}_snap"].get("x")) < int(ab[0].get("x")) < int(byid[f"{p}_frame"].get("x"))
+        assert [e.get("visible") for e in ab] == ["option.advanced and not engine.abA and not engine.abLoop",
+                                                  "option.advanced and engine.abA", "option.advanced and engine.abLoop"]
         assert byid[f"{p}_adv_cover"].get("visible") == "not engine.isLoaded"
-        assert ids.index(f"{p}_adv_cover") > ids.index(f"{p}_frame")
+        assert ids.index(f"{p}_adv_cover") > max(ids.index(f"{p}_frame"), ids.index(f"{p}_ab_on"))
+        cover_x = int(byid[f"{p}_adv_cover"].get("x"))
+        assert cover_x == int(byid[f"{p}_rec"].get("x"))  # the cover still starts at the row's first button
         # right-anchored controls move left by the width the window loses
         rec_left = int(byid[f"{p}_rec"].get("x")) - (b.W - b.MIN_W)
         chapters_right = int(byid[f"{p}_ch_next"].get("x")) + b.P(36)

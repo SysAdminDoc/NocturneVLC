@@ -51,7 +51,7 @@ index 8c2b39e..5352126 100644
  DEFC( Add,                showFile( false ) )
  DEFC( PlaylistLoad,       showPlaylistLoad() )
 diff --git a/commands/cmd_input.cpp b/commands/cmd_input.cpp
-index e0a6ecf..177bcf3 100644
+index e0a6ecf..8cedcb6 100644
 --- a/commands/cmd_input.cpp
 +++ b/commands/cmd_input.cpp
 @@ -26,6 +26,7 @@
@@ -62,7 +62,7 @@ index e0a6ecf..177bcf3 100644
  
  void CmdPlay::execute()
  {
-@@ -79,6 +80,20 @@ void CmdFaster::execute()
+@@ -79,6 +80,27 @@ void CmdFaster::execute()
  }
  
  
@@ -80,19 +80,27 @@ index e0a6ecf..177bcf3 100644
 +}
 +
 +
++/* Nocturne: mark A, mark B and loop, or clear the loop */
++void CmdAbLoop::execute()
++{
++    VlcProc::instance( getIntf() )->abLoopStep();
++}
++
++
  void CmdMute::execute()
  {
      playlist_MuteToggle( getPL() );
 diff --git a/commands/cmd_input.hpp b/commands/cmd_input.hpp
-index c266396..d8c796a 100644
+index c266396..7ca8a6e 100644
 --- a/commands/cmd_input.hpp
 +++ b/commands/cmd_input.hpp
-@@ -33,6 +33,8 @@ DEFINE_COMMAND( Pause, "pause" )
+@@ -33,6 +33,9 @@ DEFINE_COMMAND( Pause, "pause" )
  DEFINE_COMMAND( Stop, "stop" )
  DEFINE_COMMAND( Slower, "slower" )
  DEFINE_COMMAND( Faster, "faster" )
 +DEFINE_COMMAND( NormalSpeed, "normal speed" )
 +DEFINE_COMMAND( Resume, "resume" )
++DEFINE_COMMAND( AbLoop, "A-B loop" )
  DEFINE_COMMAND( Mute, "mute" )
  DEFINE_COMMAND( VolumeUp, "volume up" )
  DEFINE_COMMAND( VolumeDown, "volume down" )
@@ -140,7 +148,7 @@ index 39700c8..e201012 100644
                     m_pParent->m_rWindow.getLeft();
      int yNewTop = pEvtMotion->getYPos() - m_pParent->m_yPos +
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
-index d4e6044..ae8d82a 100644
+index d4e6044..40a056d 100644
 --- a/parser/interpreter.cpp
 +++ b/parser/interpreter.cpp
 @@ -44,6 +44,70 @@
@@ -223,16 +231,17 @@ index d4e6044..ae8d82a 100644
      REGISTER_CMD( "dialogs.streamingWizard()", CmdDlgStreamingWizard )
  
      REGISTER_CMD( "dialogs.popup()", CmdDlgShowPopupMenu )
-@@ -99,6 +165,8 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -99,6 +165,9 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "vlc.stop()", CmdStop )
      REGISTER_CMD( "vlc.faster()", CmdFaster )
      REGISTER_CMD( "vlc.slower()", CmdSlower )
 +    REGISTER_CMD( "vlc.normalSpeed()", CmdNormalSpeed )
 +    REGISTER_CMD( "vlc.resume()", CmdResume )
++    REGISTER_CMD( "vlc.abLoop()", CmdAbLoop )
      REGISTER_CMD( "vlc.mute()", CmdMute )
      REGISTER_CMD( "vlc.volumeUp()", CmdVolumeUp )
      REGISTER_CMD( "vlc.volumeDown()", CmdVolumeDown )
-@@ -325,6 +393,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
+@@ -325,6 +394,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
              }
          }
      }
@@ -245,7 +254,7 @@ index d4e6044..ae8d82a 100644
  
      if( pCommand )
      {
-@@ -486,6 +560,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
+@@ -486,6 +561,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
                      return NULL;
                  }
              }
@@ -1004,7 +1013,7 @@ index 53fea53..f2b8974 100644
      SkinParser parser( getIntf(), xmlFile, path );
      if( ! parser.parse() )
 diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
-index 1fc6f22..bde9aec 100644
+index 1fc6f22..40f694a 100644
 --- a/src/vlcproc.cpp
 +++ b/src/vlcproc.cpp
 @@ -33,6 +33,8 @@
@@ -1016,34 +1025,37 @@ index 1fc6f22..bde9aec 100644
  
  #include "vlcproc.hpp"
  #include "os_factory.hpp"
-@@ -55,6 +57,8 @@
+@@ -55,6 +57,9 @@
  #include "../utils/var_bool.hpp"
  #include "../utils/var_string.hpp"
  #include <sstream>
++#include <utility>
 +#include <vector>
 +#include <cctype>
  
  #include <cassert>
  
-@@ -82,7 +86,8 @@ void VlcProc::destroy( intf_thread_t *pIntf )
+@@ -82,7 +87,8 @@ void VlcProc::destroy( intf_thread_t *pIntf )
  #define SET_VOLUME(m,v,b)     ((Volume*)(m).get())->setVolume(v,b)
  
  VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
 -    m_varEqBands( pIntf ), m_pVout( NULL )
 +    m_varEqBands( pIntf ), m_pVout( NULL ), m_resumeTime( 0 ), m_pResumeTimer( NULL ),
-+    m_cmdResumeHide( this )
++    m_cmdResumeHide( this ), m_abA( 0 ), m_abB( 0 )
  {
      // Create and register VLC variables
      VarManager *pVarManager = VarManager::instance( getIntf() );
-@@ -122,6 +127,7 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+@@ -122,6 +128,9 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
      REGISTER_VAR( m_cVarMute, VarBoolImpl, "vlc.isMute" )
      REGISTER_VAR( m_cVarEqualizer, VarBoolImpl, "equalizer.isEnabled" )
      REGISTER_VAR( m_cVarEqPreamp, EqualizerPreamp, "equalizer.preamp" )
 +    REGISTER_VAR( m_cVarCanResume, VarBoolImpl, "engine.canResume" )
++    REGISTER_VAR( m_cVarAbA, VarBoolImpl, "engine.abA" )
++    REGISTER_VAR( m_cVarAbLoop, VarBoolImpl, "engine.abLoop" )
  
  #undef REGISTER_VAR
      m_cVarSpeed = VariablePtr( new VarText( getIntf(), false ) );
-@@ -180,11 +186,15 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+@@ -180,11 +189,15 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
  
      // initialize variables referring to libvlc and playlist objects
      init_variables();
@@ -1059,7 +1071,7 @@ index 1fc6f22..bde9aec 100644
      if( m_pVout )
      {
          vlc_object_release( m_pVout );
-@@ -447,6 +457,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -447,6 +460,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          // ensure the playtree is also updated
          // (highlights the new item to be played back)
          getPlaytreeVar().onUpdateCurrent( true );
@@ -1068,7 +1080,17 @@ index 1fc6f22..bde9aec 100644
      }
  
      switch( newVal.i_int )
-@@ -534,6 +546,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -465,6 +480,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+             float pos = var_GetFloat( pInput, "position" );
+             SET_STREAMTIME( m_cVarTime, pos, false );
+             SET_BOOL( m_cVarSeekable, pos != 0.0 );
++            // Nocturne: past B, back to A (Qt's InputManager::AtoBLoop does the same on its position updates)
++            if( ((VarBool*)m_cVarAbLoop.get())->get() && var_GetInteger( pInput, "time" ) >= m_abB )
++                var_SetInteger( pInput, "time", m_abA );
+             break;
+         }
+ 
+@@ -534,6 +552,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              msg_Dbg( getIntf(), "end of input detected for %p",
                       (void *)pInput );
  
@@ -1077,7 +1099,7 @@ index 1fc6f22..bde9aec 100644
              var_DelCallback( pInput, "intf-event", onGenericCallback2, this );
              var_DelCallback( pInput, "bit-rate", onGenericCallback, this );
              var_DelCallback( pInput, "sample-rate", onGenericCallback, this );
-@@ -678,6 +692,204 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -678,8 +698,245 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          pFscWindow->onMouseMoved();
  }
  
@@ -1279,11 +1301,52 @@ index 1fc6f22..bde9aec 100644
 +}
 +
 +
++void VlcProc::abLoopStep()
++{
++    input_thread_t *pInput = getIntf()->p_sys->p_input;
++    if( !pInput )
++        return;
++    int64_t now = var_GetInteger( pInput, "time" );
++    if( ((VarBool*)m_cVarAbLoop.get())->get() )
++        abClear();
++    else if( !((VarBool*)m_cVarAbA.get())->get() )
++    {
++        m_abA = now;
++        SET_BOOL( m_cVarAbA, true );
++    }
++    else if( now != m_abA )
++    {
++        // B before A (a seek back between the clicks) loops the same stretch the other way round
++        m_abB = now;
++        if( m_abB < m_abA )
++            std::swap( m_abA, m_abB );
++        SET_BOOL( m_cVarAbA, false );
++        SET_BOOL( m_cVarAbLoop, true );
++        var_SetInteger( pInput, "time", m_abA );
++    }
++    msg_Dbg( getIntf(), "A-B loop: A %" PRId64 " ms, B %" PRId64 " ms, %s", m_abA / 1000, m_abB / 1000,
++             ((VarBool*)m_cVarAbLoop.get())->get() ? "looping" :
++             ((VarBool*)m_cVarAbA.get())->get() ? "A marked" : "off" );
++}
++
++
++void VlcProc::abClear()
++{
++    m_abA = m_abB = 0;
++    SET_BOOL( m_cVarAbA, false );
++    SET_BOOL( m_cVarAbLoop, false );
++}
++
++
  void VlcProc::reset_input()
  {
++    // Nocturne: a loop belongs to the file it was marked in
++    abClear();
      SET_BOOL( m_cVarSeekable, false );
+     SET_BOOL( m_cVarRecordable, false );
+     SET_BOOL( m_cVarRecording, false );
 diff --git a/src/vlcproc.hpp b/src/vlcproc.hpp
-index 76ebe1a..520a3a9 100644
+index 76ebe1a..436dd3e 100644
 --- a/src/vlcproc.hpp
 +++ b/src/vlcproc.hpp
 @@ -25,7 +25,9 @@
@@ -1304,17 +1367,20 @@ index 76ebe1a..520a3a9 100644
  
  class OSTimer;
  class VarBool;
-@@ -90,6 +93,9 @@ public:
+@@ -90,6 +93,12 @@ public:
  
      /// Getter/Setter for the fullscreen variable
      VarBool &getFullscreenVar() { return *((VarBool*)(m_cVarFullscreen.get())); }
 +
 +    /// Nocturne: jump to the saved time engine.canResume offers (the vlc.resume() action)
 +    void resumePlayback();
++    /// Nocturne: the A-B loop button (vlc.abLoop()), as in Qt's advanced controls: the first click marks A,
++    /// the second marks B and loops between them, the third clears the loop
++    void abLoopStep();
      void setFullscreenVar( bool );
  
      /// Indicate whether the embedded video output is currently used
-@@ -165,6 +171,20 @@ private:
+@@ -165,6 +174,27 @@ private:
      /// Vout thread
      vout_thread_t *m_pVout;
  
@@ -1331,6 +1397,13 @@ index 76ebe1a..520a3a9 100644
 +    void saveResumeTime( input_thread_t *pInput );
 +    void hideResume();
 +    DEFINE_CALLBACK( VlcProc, ResumeHide )
++
++    /// Nocturne: A-B loop. engine.abA is on while A is marked and B isn't yet, engine.abLoop while the
++    /// loop runs. The times are the input's "time" in microseconds.
++    VariablePtr m_cVarAbA;
++    VariablePtr m_cVarAbLoop;
++    int64_t m_abA, m_abB;
++    void abClear();
 +
      // reset variables when input is over
      void reset_input();

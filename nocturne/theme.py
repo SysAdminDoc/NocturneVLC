@@ -52,8 +52,8 @@ class Build:
         # main window geometry (pixels at this scale)
         self.W, self.H = P(1040), P(680)
         # smallest size of every main layout; installer/Nocturne.iss sizes the skin to fit it on screen
-        # the control row needs 975 when the chapter buttons, the advanced controls and the speed controls all show
-        self.MIN_W, self.MIN_H = P(980), P(624)
+        # the control row needs 1011 when the chapter buttons, the advanced controls and the speed controls all show
+        self.MIN_W, self.MIN_H = P(1016), P(624)
         self.TB, self.MB = P(36), P(32)
         self.CT = self.TB + self.MB
         self.SEEK, self.CTRL = P(30), P(52)
@@ -724,23 +724,48 @@ class Build:
             out += self.advanced_controls(L, rx - b, by, y0, div, ranchor)
         return out
 
+    def ab_glyph(self, a_color=None):
+        """The A-B loop button's glyph, the letters A and B with a dash between, as in VLC's Qt icons. A takes
+        a_color once it's marked; the rest follow the button's color."""
+        P = self.P
+        fs = P(13)
+        wa, wb, gap = text_width("A", UI_SEMI, fs), text_width("B", UI_SEMI, fs), P(10)
+
+        def draw(c, col):
+            x = (c.w - wa - gap - wb) / 2
+            base = c.h / 2 + cap_height(UI_SEMI, fs) / 2
+            c.text("A", UI_SEMI, fs, a_color or col, x, base)
+            c.line([(x + wa + P(3), c.h / 2), (x + wa + gap - P(3), c.h / 2)], col, P(1.5))
+            c.text("B", UI_SEMI, fs, col, x + wa + gap, base)
+        return draw
+
     def advanced_controls(self, L, right, by, y0, div, ranchor) -> list[str]:
-        """Record, snapshot and next frame left of the speed group, shown by View > Advanced Controls (the
-        engine's "advanced" option). VLC's own skin engine shows anything naming an option, so a cover only it
-        shows hides them there."""
+        """Record, snapshot, A-B loop and next frame left of the speed group, the order of VLC's own advanced
+        row, shown by View > Advanced Controls (the engine's "advanced" option). VLC's own skin engine shows
+        anything naming an option, so a cover only it shows hides them there."""
         P, CTRL = self.P, self.CTRL
         b = P(36)
         adv = "option.advanced"
         adx = right - P(10)
         fx = adx - P(12) - b
-        sx, rx = fx - b, fx - 2 * b
+        abx, sx, rx = fx - b, fx - 2 * b, fx - 3 * b
         rec_off = self.icon_button("btn_rec", self.lucide("circle-dot"), b)
         rec_on = self.icon_button("btn_rec_on", self.lucide("circle-dot"), b, color=C.ACCENT, hover_color=C.ACCENT_HOVER)
         snap = self.icon_button("btn_snap", self.lucide("camera"), b)
         frame = self.icon_button("btn_frame", self.lucide("step-forward"), b)
+        # A-B loop: one button per state (off, A marked, looping) in the same spot, each clicking vlc.abLoop()
+        ab_off = self.icon_button("btn_ab", self.ab_glyph(), b)
+        ab_a = self.icon_button("btn_ab_a", self.ab_glyph(C.ACCENT), b)
+        ab_on = self.icon_button("btn_ab_on", self.ab_glyph(), b, color=C.ACCENT, hover_color=C.ACCENT_HOVER)
         out = [self.checkbox(f"{L}_rec", rx, by, rec_off, rec_on, "vlc.isRecording", "vlc.toggleRecord()",
                              "vlc.toggleRecord()", "Record", "Stop Recording", ranchor, visible=adv),
                self.button(f"{L}_snap", sx, by, snap, "vlc.snapshot()", "Take Snapshot", ranchor, visible=adv),
+               self.button(f"{L}_ab", abx, by, ab_off, "vlc.abLoop()", "A-B Loop: Mark A", ranchor,
+                           visible=f"{adv} and not engine.abA and not engine.abLoop"),
+               self.button(f"{L}_ab_a", abx, by, ab_a, "vlc.abLoop()", "A-B Loop: Mark B", ranchor,
+                           visible=f"{adv} and engine.abA"),
+               self.button(f"{L}_ab_on", abx, by, ab_on, "vlc.abLoop()", "A-B Loop: Clear", ranchor,
+                           visible=f"{adv} and engine.abLoop"),
                self.button(f"{L}_frame", fx, by, frame, "vlc.nextFrame()", "Next Frame", ranchor, visible=adv),
                self.image(f"{L}_div5", adx, y0 + (CTRL - P(20)) // 2, div, ranchor, visible=adv)]
         cw = adx + 1 - rx
