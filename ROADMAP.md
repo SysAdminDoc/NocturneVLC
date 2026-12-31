@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P2: Refuse skin files whose DOCTYPE points anywhere but skin.dtd
-  Why: skins2 reads `theme.xml` with its DTD turned on, so a crafted skin can name a local file as its DTD or an entity and pull local text into the parsed theme. VideoLAN's fix lives in VLC 4's xml module and needs libxml2 2.14, so VLC 3 users won't get it, and the engine is the skins2 they run for every skin.
-  Evidence: VLC merge request !10966 (opened 2026-12-14, still open); `modules/gui/skins2/parser/xmlparser.cpp:62` calls `xml_ReaderUseDTD`, and `LoadCatalog` (line 111) maps only the public id `-//VideoLAN//DTD VLC Skins V2.0//EN` to VLC's own `skin.dtd`, so a DOCTYPE with just `SYSTEM "skin.dtd"` skips the catalog. VLC's own default skin uses `<!DOCTYPE Theme PUBLIC "-//VideoLAN//DTD VLC Skins V2.0//EN" "skin.dtd">`.
-  Touches: `engine/nocturne-engine.patch` (`parser/xmlparser.cpp` or `src/theme_loader.cpp`: read the prolog before parsing, past the XML declaration, comments and processing instructions, and allow either no DOCTYPE or exactly that public id with system id `skin.dtd` and no internal subset; refuse a UTF-16 or UTF-32 byte order mark; otherwise log and fail the load).
-  Acceptance: Nocturne, VLC's default skin and eDark still load (if eDark's DOCTYPE differs, allow its form only when it resolves to VLC's own DTD). Test `theme.xml` files are refused with a `nocturne` log line, VLC falling back the way it does for any broken skin, when the DOCTYPE names `C:\Windows\win.ini`, declares an entity in an internal subset or uses `SYSTEM "skin.dtd"` with a `skin.dtd` packed beside it, when a comment comes before any of those, and when the file is UTF-16.
-  Complexity: S
-
 - [ ] P2: Refresh the engine folder's plugin cache after a VLC update
   Why: VLC only accepts a `plugins.dat` whose header names the running version. After VLC updates past 3.0.24, every 64-bit program built on libVLC goes back to loading the engine DLL to scan its folder, until Nocturne's Setup runs again.
   Evidence: `src/modules/cache.c:65` (`#define CACHE_STRING "cache "PACKAGE_NAME" "PACKAGE_VERSION`) and the header check at 391-398. `src/modules/bank.c` loads any plugin it has no cache entry for with `module_InitDynamic`.

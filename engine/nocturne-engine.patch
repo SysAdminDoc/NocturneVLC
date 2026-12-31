@@ -772,6 +772,104 @@ index f1c65f5..c57ab17 100644
      };
  
      /// Store the bitmaps by ID
+diff --git a/src/theme_loader.cpp b/src/theme_loader.cpp
+index 53fea53..f2b8974 100644
+--- a/src/theme_loader.cpp
++++ b/src/theme_loader.cpp
+@@ -339,11 +339,93 @@ void ThemeLoader::deleteTempFiles( const std::string &path )
+     OSFactory::instance( getIntf() )->rmDir( path );
+ }
+ 
++/* Nocturne: skins2 parses theme.xml with its DTD on (xml_ReaderUseDTD), so a DOCTYPE naming a local file, or
++ * entities in an internal subset, could copy local text into the theme (VLC MR !10966, fixed only in VLC 4's
++ * xml module). Allow no DOCTYPE, or VLC's own public id, which skin.catalog maps to VLC's skin.dtd, with a bare
++ * file name as the system id (VLC's winamp2.xml says "skins.dtd") and no internal subset. Returns why a file
++ * is refused, or NULL. */
++static const char *refusedPrologReason( const std::string &xmlFile )
++{
++    FILE *pFile = vlc_fopen( xmlFile.c_str(), "rb" );
++    if( !pFile )
++        return NULL; // the parser reports a file it can't open
++    std::string s( 65536, '\0' );
++    s.resize( fread( &s[0], 1, s.size(), pFile ) );
++    bool truncated = s.size() == 65536;
++    fclose( pFile );
++
++    size_t i = 0;
++    if( s.compare( 0, 3, "\xEF\xBB\xBF" ) == 0 )
++        i = 3;
++    else if( s.compare( 0, 2, "\xFE\xFF" ) == 0 || s.compare( 0, 2, "\xFF\xFE" ) == 0 )
++        return "it isn't UTF-8";
++    const char *space = " \t\r\n";
++    for( ;; )
++    {
++        i = s.find_first_not_of( space, i );
++        if( i == std::string::npos )
++            return truncated ? "its prolog runs past 64 KB" : NULL;
++        if( s[i] == '\0' )
++            return "it isn't UTF-8";
++        if( s.compare( i, 4, "<!--" ) == 0 || s.compare( i, 2, "<?" ) == 0 )
++        {
++            bool comment = s[i + 1] == '!';
++            size_t end = s.find( comment ? "-->" : "?>", i + ( comment ? 4 : 2 ) );
++            if( end == std::string::npos )
++                return truncated ? "its prolog runs past 64 KB" : NULL;
++            i = end + ( comment ? 3 : 2 );
++            continue;
++        }
++        if( s.compare( i, 9, "<!DOCTYPE" ) != 0 )
++            return NULL; // the root element: no DOCTYPE
++        break;
++    }
++
++    // <!DOCTYPE Name PUBLIC "pubid" "system" >
++    i += 9;
++    size_t at = s.find_first_not_of( space, i );
++    if( at == i || at == std::string::npos )
++        return "its DOCTYPE is malformed";
++    i = s.find_first_of( " \t\r\n[>", at ); // past the root element's name
++    at = i == std::string::npos ? i : s.find_first_not_of( space, i );
++    if( at == i || at == std::string::npos || s.compare( at, 6, "PUBLIC" ) != 0 )
++        return "its DOCTYPE doesn't use VLC's public id";
++    std::string literals[2];
++    i = at + 6;
++    for( int n = 0; n < 2; n++ )
++    {
++        at = s.find_first_not_of( space, i );
++        if( at == i || at == std::string::npos || ( s[at] != '"' && s[at] != '\'' ) )
++            return "its DOCTYPE is malformed";
++        size_t close = s.find( s[at], at + 1 );
++        if( close == std::string::npos )
++            return "its DOCTYPE is malformed";
++        literals[n] = s.substr( at + 1, close - at - 1 );
++        i = close + 1;
++    }
++    if( literals[0] != "-//VideoLAN//DTD VLC Skins V" SKINS_DTD_VERSION "//EN" )
++        return "its DOCTYPE names another DTD";
++    if( literals[1].empty() || literals[1].find_first_of( "/\\:%&" ) != std::string::npos )
++        return "its DOCTYPE points at a path";
++    at = s.find_first_not_of( space, i );
++    if( at == std::string::npos || s[at] != '>' )
++        return "its DOCTYPE declares an internal subset";
++    return NULL;
++}
++
++
+ bool ThemeLoader::parse( const std::string &path, const std::string &xmlFile )
+ {
+     // File loaded
+     msg_Dbg( getIntf(), "using skin file: %s", xmlFile.c_str() );
+ 
++    const char *refused = refusedPrologReason( xmlFile );
++    if( refused )
++    {
++        msg_Err( getIntf(), "refusing %s: %s", xmlFile.c_str(), refused );
++        return false;
++    }
++
+     // Start the parser
+     SkinParser parser( getIntf(), xmlFile, path );
+     if( ! parser.parse() )
 diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
 index 1fc6f22..bde9aec 100644
 --- a/src/vlcproc.cpp
