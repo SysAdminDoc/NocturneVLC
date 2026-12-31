@@ -557,6 +557,9 @@ class Build:
         sy = round(cy - hb / 2)
         kr, thick, n = P(8), P(4), 100
         frames = self.seek_frames(f"seek_seq{prefix}", length, hb, n, kr, thick)
+        # The engine cuts this gap into the track at each chapter start, centered on the curve row. It looks the
+        # bitmap up by this fixed id, and VLC's own skin engine leaves it unused.
+        self.bmp("seek_tick", Canvas(max(2, P(2)), (thick + P(2)) | 1, C.CONTROLS_BG).image())
         k_box = P(18) | 1
         up = self.knob("seek_knob_up", k_box, P(5.5), C.ACCENT)
         over = self.knob("seek_knob_over", k_box, P(7.5), C.ACCENT_HOVER)

@@ -118,6 +118,21 @@ def test_volume_wedge_marks_100_percent_at_the_knob_midpoint(scale):
         assert full.getpixel((x, bottom))[:3] == rgba(C.ACCENT)[:3]
 
 
+@pytest.mark.parametrize("scale", [1.0, 3.0])
+def test_chapter_tick_covers_the_seek_track_in_the_bar_color(scale):
+    # the engine draws "seek_tick" centered on the curve row at each chapter start, so it has to cut the
+    # whole track (filled or not) and stay inside the bar's own frame
+    b = Build(scale)
+    root = ET.fromstring(b.theme_xml())
+    assert "seek_tick" in {e.get("id") for e in root.iter("SubBitmap")}
+    tick = b._images["seek_tick"]
+    track = b._images["seek_seq"]
+    hb = track.height // 100
+    assert tick.width >= 2 and tick.height % 2 == 1 and b.P(4) < tick.height < hb
+    assert {tick.getpixel((x, y))[:3] for x in range(tick.width) for y in range(tick.height)} == {
+        rgba(C.CONTROLS_BG)[:3]}
+
+
 def test_generated_fonts_dont_change_with_the_clock(monkeypatch):
     # fontTools stamps head.modified with the save time unless told not to, which made every build differ
     from fontTools.ttLib.tables import _h_e_a_d

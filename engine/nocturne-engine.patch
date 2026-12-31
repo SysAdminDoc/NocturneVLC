@@ -147,6 +147,151 @@ index 39700c8..e201012 100644
      int xNewLeft = pEvtMotion->getXPos() - m_pParent->m_xPos +
                     m_pParent->m_rWindow.getLeft();
      int yNewTop = pEvtMotion->getYPos() - m_pParent->m_yPos +
+diff --git a/controls/ctrl_slider.cpp b/controls/ctrl_slider.cpp
+index 9f259b3..08f4c5e 100644
+--- a/controls/ctrl_slider.cpp
++++ b/controls/ctrl_slider.cpp
+@@ -32,6 +32,9 @@
+ #include "../src/top_window.hpp"
+ #include "../src/os_factory.hpp"
+ #include "../src/os_graphics.hpp"
++#include "../src/theme.hpp"
++#include "../src/vlcproc.hpp"
++#include "../events/evt_motion.hpp"
+ #include "../utils/var_percent.hpp"
+ 
+ 
+@@ -331,7 +334,9 @@ CtrlSliderBg::CtrlSliderBg( intf_thread_t *pIntf,
+                             int thickness, GenericBitmap *pBackground,
+                             int nbHoriz, int nbVert, int padHoriz, int padVert,
+                             VarBool *pVisible, const UString &rHelp ):
+-    CtrlGeneric( pIntf, rHelp, pVisible ), m_pCursor( NULL ),
++    CtrlGeneric( pIntf, rHelp, pVisible ), m_pTime( NULL ),
++    m_tip( pIntf, "" ), m_pTick( NULL ), m_tickLooked( false ), m_marksGen( 0 ),
++    m_pCursor( NULL ),
+     m_rVariable( rVariable ), m_thickness( thickness ), m_rCurve( rCurve ),
+     m_width( rCurve.getWidth() ), m_height( rCurve.getHeight() ),
+     m_pImgSeq( pBackground ), m_pScaledBmp( NULL ),
+@@ -339,6 +344,14 @@ CtrlSliderBg::CtrlSliderBg( intf_thread_t *pIntf,
+     m_padHoriz( padHoriz ), m_padVert( padVert ),
+     m_bgWidth( 0 ), m_bgHeight( 0 ), m_position( 0 )
+ {
++    // Nocturne: the seek bar is the slider on VLC's stream time
++    VlcProc *pVlcProc = VlcProc::instance( pIntf );
++    if( pVlcProc && (VarPercent*)&pVlcProc->getTimeVar() == &rVariable )
++    {
++        m_pTime = &pVlcProc->getTimeVar();
++        m_marksGen = m_pTime->getMarksGen();
++    }
++
+     if( m_pImgSeq )
+     {
+         // Observe the position variable
+@@ -408,6 +421,31 @@ void CtrlSliderBg::draw( OSGraphics &rImage, int xDest, int yDest, int w, int h
+                            y + inter.y - region.y,
+                            inter.x, inter.y,
+                            inter.width, inter.height );
++
++    // Nocturne: a tick at each chapter start, centered on the curve, under the cursor
++    // (drawn after this control). A theme without a "seek_tick" bitmap gets none.
++    if( !m_pTime || m_pTime->getMarks().empty() )
++        return;
++    if( !m_tickLooked )
++    {
++        Theme *pTheme = getIntf()->p_sys->p_theme;
++        m_pTick = pTheme ? pTheme->getBitmapById( "seek_tick" ) : NULL;
++        m_tickLooked = true;
++    }
++    if( !m_pTick )
++        return;
++    int tw = m_pTick->getWidth(), th = m_pTick->getHeight();
++    const std::vector<float> &marks = m_pTime->getMarks();
++    for( size_t i = 0; i < marks.size(); i++ )
++    {
++        int cx, cy;
++        m_rCurve.getPoint( marks[i], cx, cy );
++        rect tick( pPos->getLeft() + (int)( cx * factorX ) - tw / 2,
++                   pPos->getTop() + (int)( cy * factorY ) - th / 2, tw, th );
++        if( rect::intersect( tick, clip, &inter ) )
++            rImage.drawBitmap( *m_pTick, inter.x - tick.x, inter.y - tick.y,
++                               inter.x, inter.y, inter.width, inter.height );
++    }
+ }
+ 
+ 
+@@ -447,6 +485,23 @@ void CtrlSliderBg::handleEvent( EvtGeneric &rEvent )
+         m_rVariable.set( scroll( EvtScroll::kUp == dir,
+                                  m_rVariable.get(), m_rVariable.getStep() ) );
+     }
++    else if( m_pTime && rEvent.getAsString() == "motion" )
++    {
++        // Nocturne: the time under the pointer, as VLC's own seek bar shows it
++        float factorX, factorY;
++        getResizeFactors( factorX, factorY );
++        const Position *pPos = getPosition();
++        EvtMotion &rEvtMotion = (EvtMotion&)rEvent;
++        float pct = m_rCurve.getNearestPercent(
++                        (int)((rEvtMotion.getXPos() - pPos->getLeft()) / factorX),
++                        (int)((rEvtMotion.getYPos() - pPos->getTop()) / factorY) );
++        UString tip( getIntf(), m_pTime->getAsStringAt( pct, true ).c_str() );
++        if( tip != m_tip )
++        {
++            m_tip = tip;
++            notifyTooltipChange();
++        }
++    }
+ }
+ 
+ 
+@@ -498,10 +553,14 @@ void CtrlSliderBg::onUpdate( Subject<VarPercent> &rVariable, void*arg )
+ {
+     (void)rVariable; (void)arg;
+     int position = (int)( m_rVariable.get() * (m_nbHoriz * m_nbVert - 1) );
+-    if( position == m_position )
++    // Nocturne: new chapter marks redraw too
++    bool marks = m_pTime && m_pTime->getMarksGen() != m_marksGen;
++    if( position == m_position && !marks )
+         return;
+ 
+     m_position = position;
++    if( m_pTime )
++        m_marksGen = m_pTime->getMarksGen();
+ 
+     // redraw the entire control
+     notifyLayout();
+diff --git a/controls/ctrl_slider.hpp b/controls/ctrl_slider.hpp
+index 204fe21..9b186ba 100644
+--- a/controls/ctrl_slider.hpp
++++ b/controls/ctrl_slider.hpp
+@@ -36,6 +36,7 @@ class GenericBitmap;
+ class ScaledBitmap;
+ class OSGraphics;
+ class VarPercent;
++class StreamTime;
+ 
+ 
+ /// Cursor of a slider
+@@ -167,7 +168,20 @@ public:
+     /// Associate a cursor to this background
+     void associateCursor( CtrlSliderCursor &rCursor );
+ 
++    /// Nocturne: on the seek bar, the time under the pointer
++    virtual UString getTooltipText() const { return m_tip; }
++
+ private:
++    /// Nocturne: the stream time when this is the seek bar, else NULL
++    StreamTime *m_pTime;
++    /// Nocturne: the time under the pointer, kept as the tooltip text
++    UString m_tip;
++    /// Nocturne: the theme's chapter tick ("seek_tick"), looked up on the first draw
++    const GenericBitmap *m_pTick;
++    bool m_tickLooked;
++    /// Nocturne: the marks the last draw was told about
++    unsigned m_marksGen;
++
+     /// Cursor of the slider
+     CtrlSliderCursor *m_pCursor;
+     /// Variable associated to the slider
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
 index d4e6044..40a056d 100644
 --- a/parser/interpreter.cpp
@@ -1012,8 +1157,101 @@ index 53fea53..f2b8974 100644
      // Start the parser
      SkinParser parser( getIntf(), xmlFile, path );
      if( ! parser.parse() )
+diff --git a/src/tooltip.cpp b/src/tooltip.cpp
+index 20888c8..f7e20d9 100644
+--- a/src/tooltip.cpp
++++ b/src/tooltip.cpp
+@@ -85,13 +85,42 @@ void Tooltip::displayText( const UString &rText )
+     makeImage( rText );
+ 
+     // Redraw the window if it is already visible
+-    if( m_xPos != -1 )
++    if( m_xPos != -1 && m_pImage )
+     {
++        // Nocturne: beside the mouse again, so text that follows the pointer (the
++        // seek bar's time under it) moves with it instead of keeping its first spot
++        place();
+         m_pOsTooltip->show( m_xPos, m_yPos, *m_pImage );
+     }
+ }
+ 
+ 
++void Tooltip::place()
++{
++    // Get the mouse coordinates and the image size
++    OSFactory *pOsFactory = OSFactory::instance( getIntf() );
++    int x, y;
++    pOsFactory->getMousePos( x, y );
++    int scrWidth = pOsFactory->getScreenWidth();
++    int scrHeight = pOsFactory->getScreenHeight();
++    int w = m_pImage->getWidth();
++    int h = m_pImage->getHeight();
++
++    // Compute the position of the tooltip
++    x -= (w / 2 + 4);
++    y += (h + 5);
++    if( x + w > scrWidth )
++        x -= (x + w - scrWidth);
++    else if( x < 0 )
++        x = 0;
++    if( y + h > scrHeight )
++        y -= (2 * h + 20);
++
++    m_xPos = x;
++    m_yPos = y;
++}
++
++
+ void Tooltip::makeImage( const UString &rText )
+ {
+     // Render the text on a bitmap
+@@ -119,29 +148,7 @@ void Tooltip::CmdShow::execute()
+     if( m_pParent->m_pImage )
+     {
+         if( m_pParent->m_xPos == -1 )
+-        {
+-            // Get the mouse coordinates and the image size
+-            OSFactory *pOsFactory = OSFactory::instance( m_pParent->getIntf() );
+-            int x, y;
+-            pOsFactory->getMousePos( x, y );
+-            int scrWidth = pOsFactory->getScreenWidth();
+-            int scrHeight = pOsFactory->getScreenHeight();
+-            int w = m_pParent->m_pImage->getWidth();
+-            int h = m_pParent->m_pImage->getHeight();
+-
+-            // Compute the position of the tooltip
+-            x -= (w / 2 + 4);
+-            y += (h + 5);
+-            if( x + w > scrWidth )
+-                x -= (x + w - scrWidth);
+-            else if( x < 0 )
+-                x = 0;
+-            if( y + h > scrHeight )
+-                y -= (2 * h + 20);
+-
+-            m_pParent->m_xPos = x;
+-            m_pParent->m_yPos = y;
+-        }
++            m_pParent->place();
+ 
+         // Show the tooltip window
+         m_pParent->m_pOsTooltip->show( m_pParent->m_xPos, m_pParent->m_yPos,
+diff --git a/src/tooltip.hpp b/src/tooltip.hpp
+index b50f540..3cfa987 100644
+--- a/src/tooltip.hpp
++++ b/src/tooltip.hpp
+@@ -73,6 +73,9 @@ private:
+     /// Build m_pImage with the given text
+     void makeImage( const UString &rText );
+ 
++    /// Nocturne: set m_xPos and m_yPos under the mouse for the current image
++    void place();
++
+     /// Callback to show the tooltip window
+     DEFINE_CALLBACK( Tooltip, Show );
+ };
 diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
-index 1fc6f22..40f694a 100644
+index 1fc6f22..ee0358c 100644
 --- a/src/vlcproc.cpp
 +++ b/src/vlcproc.cpp
 @@ -33,6 +33,8 @@
@@ -1071,16 +1309,27 @@ index 1fc6f22..40f694a 100644
      if( m_pVout )
      {
          vlc_object_release( m_pVout );
-@@ -447,6 +460,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -403,6 +416,9 @@ int VlcProc::onGenericCallback2( vlc_object_t *pObj, const char *pVariable,
+             case INPUT_EVENT_ES:
+             case INPUT_EVENT_CHAPTER:
+             case INPUT_EVENT_RECORD:
++            // Nocturne: the seek bar's chapter ticks follow the title and its length
++            case INPUT_EVENT_TITLE:
++            case INPUT_EVENT_LENGTH:
+                 b_remove = true;
+                 break;
+             case INPUT_EVENT_VOUT:
+@@ -447,6 +463,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          // ensure the playtree is also updated
          // (highlights the new item to be played back)
          getPlaytreeVar().onUpdateCurrent( true );
 +
 +        checkResume( pInput );
++        updateChapterMarks();
      }
  
      switch( newVal.i_int )
-@@ -465,6 +480,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -465,6 +484,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              float pos = var_GetFloat( pInput, "position" );
              SET_STREAMTIME( m_cVarTime, pos, false );
              SET_BOOL( m_cVarSeekable, pos != 0.0 );
@@ -1090,7 +1339,23 @@ index 1fc6f22..40f694a 100644
              break;
          }
  
-@@ -534,6 +552,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -523,9 +545,15 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+             var_Change( pInput, "chapter", VLC_VAR_CHOICESCOUNT,
+                         &chapters_count, NULL );
+             SET_BOOL( m_cVarDvdActive, chapters_count.i_int > 0 );
++            updateChapterMarks();
+             break;
+         }
+ 
++        case INPUT_EVENT_TITLE:
++        case INPUT_EVENT_LENGTH:
++            updateChapterMarks();
++            break;
++
+         case INPUT_EVENT_RECORD:
+             SET_BOOL( m_cVarRecording, var_GetBool( pInput, "record" ) );
+             break;
+@@ -534,6 +562,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              msg_Dbg( getIntf(), "end of input detected for %p",
                       (void *)pInput );
  
@@ -1099,7 +1364,7 @@ index 1fc6f22..40f694a 100644
              var_DelCallback( pInput, "intf-event", onGenericCallback2, this );
              var_DelCallback( pInput, "bit-rate", onGenericCallback, this );
              var_DelCallback( pInput, "sample-rate", onGenericCallback, this );
-@@ -678,8 +698,245 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -678,8 +708,278 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          pFscWindow->onMouseMoved();
  }
  
@@ -1338,15 +1603,48 @@ index 1fc6f22..40f694a 100644
 +}
 +
 +
++void VlcProc::updateChapterMarks()
++{
++    // Nocturne: the starts VLC's own seek bar marks (qt/adapters/seekpoints.cpp), which takes the
++    // offsets only when the last one is filled in
++    std::vector<float> marks;
++    input_thread_t *pInput = getIntf()->p_sys->p_input;
++    input_title_t *pTitle = NULL;
++    int title = -1;
++    if( pInput && input_Control( pInput, INPUT_GET_TITLE_INFO, &pTitle, &title ) == VLC_SUCCESS &&
++        pTitle )
++    {
++        int64_t length = var_GetInteger( pInput, "length" );
++        if( length <= 0 )
++            length = pTitle->i_length;
++        int n = pTitle->i_seekpoint;
++        if( length > 0 && n > 0 && pTitle->seekpoint[n - 1]->i_time_offset > 0 )
++        {
++            for( int i = 0; i < n; i++ )
++            {
++                int64_t at = pTitle->seekpoint[i]->i_time_offset;
++                if( at > 0 && at < length )
++                    marks.push_back( (float)( (double)at / length ) );
++            }
++        }
++        vlc_input_title_Delete( pTitle );
++    }
++    if( marks != getTimeVar().getMarks() )
++        msg_Dbg( getIntf(), "chapter marks: %u", (unsigned)marks.size() );
++    getTimeVar().setMarks( marks );
++}
++
++
  void VlcProc::reset_input()
  {
 +    // Nocturne: a loop belongs to the file it was marked in
 +    abClear();
++    getTimeVar().setMarks( std::vector<float>() );
      SET_BOOL( m_cVarSeekable, false );
      SET_BOOL( m_cVarRecordable, false );
      SET_BOOL( m_cVarRecording, false );
 diff --git a/src/vlcproc.hpp b/src/vlcproc.hpp
-index 76ebe1a..436dd3e 100644
+index 76ebe1a..b81cc20 100644
 --- a/src/vlcproc.hpp
 +++ b/src/vlcproc.hpp
 @@ -25,7 +25,9 @@
@@ -1380,7 +1678,7 @@ index 76ebe1a..436dd3e 100644
      void setFullscreenVar( bool );
  
      /// Indicate whether the embedded video output is currently used
-@@ -165,6 +174,27 @@ private:
+@@ -165,6 +174,30 @@ private:
      /// Vout thread
      vout_thread_t *m_pVout;
  
@@ -1404,6 +1702,9 @@ index 76ebe1a..436dd3e 100644
 +    VariablePtr m_cVarAbLoop;
 +    int64_t m_abA, m_abB;
 +    void abClear();
++
++    /// Nocturne: read the current title's chapter starts into the time variable's marks
++    void updateChapterMarks();
 +
      // reset variables when input is over
      void reset_input();
@@ -1541,7 +1842,7 @@ index ede1f87..b1e80a1 100644
       * Store the moving windows in the context of resizing
       * These sets are updated at every start of move
 diff --git a/vars/time.cpp b/vars/time.cpp
-index 8ca8c4a..2293d7e 100644
+index 8ca8c4a..a9f74f7 100644
 --- a/vars/time.cpp
 +++ b/vars/time.cpp
 @@ -42,6 +42,27 @@ void StreamTime::set( float percentage, bool updateVLC )
@@ -1572,11 +1873,53 @@ index 8ca8c4a..2293d7e 100644
  std::string StreamTime::getAsStringPercent() const
  {
      int value = (int)(100. * get());
+@@ -102,3 +123,27 @@ std::string StreamTime::getAsStringDuration( bool bShortFormat ) const
+     vlc_tick_t time = var_GetInteger( getIntf()->p_sys->p_input, "length" );
+     return formatTime( time / CLOCK_FREQ, bShortFormat );
+ }
++
++
++std::string StreamTime::getAsStringAt( float percentage, bool bShortFormat ) const
++{
++    input_thread_t *p_input = getIntf()->p_sys->p_input;
++    vlc_tick_t length = p_input ? var_GetInteger( p_input, "length" ) : 0;
++    if( length <= 0 )
++        return "";
++    if( percentage < 0.f )
++        percentage = 0.f;
++    else if( percentage > 1.f )
++        percentage = 1.f;
++    return formatTime( (int)( percentage * ( (double)length / CLOCK_FREQ ) ), bShortFormat );
++}
++
++
++void StreamTime::setMarks( const std::vector<float> &rMarks )
++{
++    if( rMarks == m_marks )
++        return;
++    m_marks = rMarks;
++    m_marksGen++;
++    notify();
++}
 diff --git a/vars/time.hpp b/vars/time.hpp
-index 7a85703..bf15a98 100644
+index 7a85703..78bf5f6 100644
 --- a/vars/time.hpp
 +++ b/vars/time.hpp
-@@ -39,6 +39,9 @@ public:
+@@ -27,18 +27,22 @@
+ 
+ #include "../utils/var_percent.hpp"
+ #include <string>
++#include <vector>
+ 
+ /// Variable for VLC stream time
+ class StreamTime: public VarPercent
+ {
+ public:
+-    StreamTime( intf_thread_t *pIntf ): VarPercent( pIntf ) { }
++    StreamTime( intf_thread_t *pIntf ): VarPercent( pIntf ), m_marksGen( 0 ) { }
+     virtual ~StreamTime() { }
+ 
+     virtual void set( float percentage, bool updateVLC );
  
      virtual void set( float percentage ) { set( percentage, true ); }
  
@@ -1586,6 +1929,27 @@ index 7a85703..bf15a98 100644
      /// Return a string containing a value from 0 to 100
      virtual std::string getAsStringPercent() const;
      /// Return the current time formatted as a time display (h:mm:ss)
+@@ -48,7 +52,20 @@ public:
+     /// Return the duration formatted as a time display (h:mm:ss)
+     virtual std::string getAsStringDuration( bool bShortFormat = false ) const;
+ 
++    /// Nocturne: the time at the given position (h:mm:ss), or "" without a known length
++    std::string getAsStringAt( float percentage, bool bShortFormat = false ) const;
++
++    /// Nocturne: chapter starts of the current title, as positions between 0 and 1
++    const std::vector<float> &getMarks() const { return m_marks; }
++    /// Nocturne: replace the chapter starts, telling the observers when they change
++    void setMarks( const std::vector<float> &rMarks );
++    /// Nocturne: bumped on each change of the marks, so a control can tell it missed one
++    unsigned getMarksGen() const { return m_marksGen; }
++
+ private:
++    std::vector<float> m_marks;
++    unsigned m_marksGen;
++
+     /// Convert a number of seconds into "h:mm:ss" format
+     std::string formatTime( int seconds, bool bShortFormat ) const;
+     /// Return true when there is a non-null input and its position is not 0.0.
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
 index a144d62..0f30274 100644
 --- a/win32/win32_factory.cpp

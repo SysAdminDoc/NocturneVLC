@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the engine, the seek bar shows a small gap where each chapter starts, and hovering it shows the time under the pointer, as VLC's standard seek bar does. The marks follow title and edition changes, MKV editions included, and a file without chapters gets none.
 - Skin builds for 225%, 250% and 300% display scaling, in all three colors. Setup picks the one nearest your display's scale and drops to the next size down when the window wouldn't fit the screen. Its size page lists all eight sizes, and `/SIZE=` takes any of them but ignores a size there's no build for, like 275. Setup grows from about 6.3 MB to 9 MB to carry them.
 - An A-B loop button in Advanced Controls, between snapshot and next frame like VLC's own row. The first click marks A, the second marks B and playback loops between them, and the third clears it. A lights up orange once it's marked and the whole button once it loops, and a new file starts with no loop. The window's smallest width grew from 980 to 1016 pixels (at 100%) to fit it.
 - Setup tells you when your VLC is older than 3.0.24, which fixed skin file bugs in VLC's own skin engine. The last page asks you to update and links videolan.org, for 32-bit VLC too, and a silent install writes it to the log.

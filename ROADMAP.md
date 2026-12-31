@@ -10,20 +10,13 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
-- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason.
+- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason. The seek bar has no chapter marks and doesn't show the time under the pointer.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - In the minimal view a playing video only shows in fullscreen. VLC's skin engine puts a video with no video area in the layout into its fullscreen window, and a skin can't grow the window when a video starts.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 
 ## Research-Driven Additions
-
-- [ ] P2: Seek bar shows the time under the pointer and chapter marks
-  Why: VLC's own seek bar shows the time under the mouse and marks where chapters start. Nocturne's tooltip only shows elapsed and total time, and its bar has no marks. MPC-HC added a seekbar preview on 2026-12-17, and an r/VLC post about a seek-preview companion app was among the month's top posts.
-  Evidence: `modules/gui/qt/util/input_slider.cpp:116` (TimeTooltip) and line 494 (`option.points << point.time`); MPC-HC 2.8.7 release notes; r/VLC top posts for 2026-12.
-  Touches: `engine/nocturne-engine.patch` (`controls/ctrl_slider.cpp` and `ctrl_slider.hpp`: today only `CtrlSliderCursor` has tooltip text and `CtrlSliderBg` inherits an empty one, so give the background the hovered time on mouse moves; `src/tooltip.cpp` so a visible tooltip moves with new text instead of keeping its first spot; ticks at the seekpoint times from `INPUT_GET_TITLE_INFO`; `src/vlcproc.cpp`, whose input callback forwards `INPUT_EVENT_CHAPTER` but drops `INPUT_EVENT_TITLE` at its `default: return VLC_SUCCESS;`), `nocturne/theme.py` (a tick bitmap under a fixed id the engine looks up, which stock skins2 leaves unused), the stock skins2 line in "Limits of VLC skins".
-  Acceptance: hovering the seek bar shows the time at the pointer and follows it, and leaving shows elapsed and total again, in the main, minimal and fullscreen controls and after a resize. An MKV with chapters shows one tick per chapter start at all five scales and in all three color sets and redraws them after a title switch, a file without chapters or a stream with no length shows none, the volume slider stays as it is, and stock skins2 behaves as it does today.
-  Complexity: L
 
 - [ ] P2: Media > Open Recent Media
   Why: VLC's standard Media menu lists recent media and the skin's doesn't. The engine already reads that list from `vlc-qt-interface.ini` for Continue playback.

@@ -27,6 +27,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - Floating controls in fullscreen.
 - Loop all, loop one and shuffle, lit orange when they're on.
 - Previous and next chapter buttons that show up for DVDs and files with chapters.
+- With the engine, the seek bar marks where each chapter starts, and hovering it shows the time under the pointer.
 - Slower and faster buttons around the playback speed. Clicking the speed puts it back to normal (that part needs the engine).
 - Click the total time to see the time left instead, and VLC remembers which one you picked (with the engine).
 - View > Advanced Controls adds record, snapshot, A-B loop and next-frame buttons to the control row (with the engine). Click A-B once to mark where the loop starts, again to mark its end, and a third time to clear it.
