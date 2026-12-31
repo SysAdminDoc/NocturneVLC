@@ -38,41 +38,39 @@ If the plugin can't load, VLC falls back to its own skins2 and the skin still wo
 
 ## Building
 
+You'll need Python 3.13 and Git on `PATH`. Use a 64-bit mingw-w64 toolchain built for msvcrt, the C runtime VLC 3 uses on Windows. A UCRT build would put two C runtimes in one process.
+
+### Default build with MSYS2
+
+Install the MINGW64 packages in [MSYS2](https://www.msys2.org). If you already have CMake and Ninja on `PATH`, you can skip those two packages.
+
 ```
-py tools/build_engine.py
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
 ```
 
-The script downloads the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 source tarballs and checks them against pinned SHA-256 sums. Then it applies the patch, builds FreeType, and links everything into one DLL that imports only Windows' own DLLs, msvcrt and libvlccore. It needs git and [MSYS2](https://www.msys2.org) with these packages:
+The script looks in `C:\msys64` unless you set `MSYS2_ROOT`. From the repo root, run
 
 ```
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-fribidi
+py -3.13 tools/build_engine.py
 ```
 
 Output goes to `build/engine/out`. `tools/release.py` runs this build and puts the DLL in the installer.
 
-Every build prints the compiler it used and the MSYS2 package versions, and puts the same list in `TOOLCHAIN.txt` inside the source archive. On 2026-12-30 that was gcc 16.2.0 with:
+### Building without MSYS2
+
+Put CMake and Ninja on `PATH`. Unpack `llvm-mingw-<date>-msvcrt-x86_64.zip` from the [llvm-mingw releases](https://github.com/mstorsjo/llvm-mingw/releases) and point the script at that folder.
 
 ```
-mingw-w64-x86_64-binutils 2.47-5
-mingw-w64-x86_64-cmake 4.5.2-1
-mingw-w64-x86_64-crt 14.0.0.r777.g38da246f8-2
-mingw-w64-x86_64-fribidi 1.0.18-1
-mingw-w64-x86_64-gcc 16.2.0-8
-mingw-w64-x86_64-headers 14.0.0.r777.g38da246f8-2
-mingw-w64-x86_64-libwinpthread 14.0.0.r777.g38da246f8-2
-mingw-w64-x86_64-ninja 1.13.2-1
-mingw-w64-x86_64-winpthreads 14.0.0.r777.g38da246f8-2
+py -3.13 tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
 ```
 
-### If MSYS2's mingw64 gcc goes away
+This puts the output in `build/engine-<folder name>/out`, keeping the release build separate. With llvm-mingw 20261215 (clang 23.1.8) and no MSYS2 on the PC, the DLL passed the import check and drew a Hebrew and Arabic title the same as the gcc build. The LLVM build links libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. They're Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one, and it doesn't ask for their license next to a program they're compiled into.
 
-MSYS2 has started dropping packages from its MINGW64 environment. VLC 3 for Windows is built against msvcrt, so the engine has to be too: a UCRT build would put two C runtimes in one process. [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases)'s msvcrt build works in gcc's place. Unpack `llvm-mingw-<date>-msvcrt-x86_64.zip` and point the build at it:
+### What the script builds
 
-```
-py tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
-```
+Both builds cache the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 tarballs in `build/engine/downloads` and check their SHA-256 sums. The selected compiler builds FreeType and FriBidi from source. It also builds FriBidi's generators, which run locally to turn the bundled Unicode data into lookup tables. You don't need Meson or a FriBidi package.
 
-cmake, ninja and FriBidi still come from MSYS2. That build goes to `build/engine-<folder name>/out`, so it never replaces the release build. With llvm-mingw 20261215 (clang 23.1.8) the DLL passed the build's import and entry point check, loaded in VLC 3.0.24 and drew the skin the same as the gcc build. It links LLVM's libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. Those are Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one.
+The script links both libraries into the patched skins2 DLL and checks its VLC entry point and imports. Only Windows system DLLs, msvcrt and libvlccore are allowed. The output includes FriBidi's license from its tarball and the mingw-w64 runtime and winpthreads licenses from the selected toolchain. The source archive's `TOOLCHAIN.txt` lists the C and C++ compilers, CMake and Ninja versions, plus any MSYS2 packages used.
 
 ## License
 

@@ -3,16 +3,15 @@ as libnocturne_plugin.dll for 64-bit VLC 3.0 on Windows.
 
     py tools/build_engine.py [--jobs N] [--toolchain DIR]
 
-Needs git and MSYS2 (https://www.msys2.org) with its mingw64 toolchain:
+Needs git and, by default, MSYS2 (https://www.msys2.org) with its mingw64 toolchain:
 
-    pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-fribidi
+    pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
 
 MSYS2 is looked up in the MSYS2_ROOT environment variable, then C:\\msys64. The VLC, FreeType and FriBidi
 source tarballs are downloaded once into build/engine/downloads and checked against the SHA-256 sums below.
 
---toolchain takes another msvcrt mingw-w64 toolchain folder (llvm-mingw's msvcrt build works) for the
-compilers; cmake, ninja and FriBidi still come from MSYS2. It builds into build/engine-<folder name>, so the
-release build in build/engine stays as it is.
+--toolchain takes another msvcrt mingw-w64 toolchain folder, such as llvm-mingw's msvcrt build.
+With CMake and Ninja on PATH it needs no MSYS2. Output goes to build/engine-<folder name>/out.
 
 Output in build/engine/out:
     libnocturne_plugin.dll   the plugin
@@ -48,8 +47,6 @@ SOURCES = {
     # signed by Werner Lemberg's key E306 7470 7856 409F F194 8010 BE6C 3AAC 63AD 8E3F, like 2.14.1 before it
     "freetype": ("https://download.savannah.gnu.org/releases/freetype/freetype-2.15.0.tar.xz",
                  "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5"),
-    # the static library is MSYS2's mingw-w64-x86_64-fribidi 1.0.18 (built from this tarball, unpatched);
-    # the tarball goes into the source archive
     "fribidi": ("https://github.com/fribidi/fribidi/releases/download/v1.0.18/fribidi-1.0.18.tar.xz",
                 "1de5e8073d035388b71d0b2d452b1da1f8caeea8a7702997b401fe1b6250727f"),
 }
@@ -61,11 +58,9 @@ SYSTEM_LIBS = ["oleaut32", "winspool", "winmm", "shell32", "advapi32", "gdi32", 
 # compiler runtime, so anything else (libstdc++, libgcc, libwinpthread) would fail to load
 ALLOWED_IMPORTS = ({"libvlccore.dll", "msvcrt.dll", "winspool.drv"}
                    | {f"{n}.dll" for n in SYSTEM_LIBS if n not in ("winspool", "uuid")})
-# the MSYS2 package the static FriBidi comes from, which must match the tarball in the source archive
-FRIBIDI_PACKAGE = "mingw-w64-x86_64-fribidi-1.0.18-1"
 # the MSYS2 packages a build uses, listed in TOOLCHAIN.txt the way pacman -Q prints them
 TOOLCHAIN_PACKAGES = [f"mingw-w64-x86_64-{n}" for n in ("gcc", "gcc-libs", "binutils", "crt", "headers",
-                                                         "winpthreads", "libwinpthread", "fribidi", "cmake", "ninja")]
+                                                         "winpthreads", "libwinpthread")]
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
@@ -73,8 +68,10 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 class Toolchain:
     """The compilers: MSYS2's mingw64 gcc, or another msvcrt mingw-w64 toolchain given with --toolchain."""
     bin: Path
-    prefix: str  # llvm-mingw names its drivers x86_64-w64-mingw32-gcc.exe and so on
+    prefix: str  # some toolchains only provide x86_64-w64-mingw32-gcc.exe and so on
     work: Path   # its own build folder, so a second toolchain never replaces the release build
+    cmake: Path
+    ninja: Path
 
     def tool(self, name: str) -> Path:
         return self.bin / f"{self.prefix}{name}.exe"
@@ -85,19 +82,26 @@ class Toolchain:
 
 
 def find_toolchain(root: Path, folder: str | None) -> Toolchain:
-    if not folder:
-        tc = Toolchain(root / "mingw64" / "bin", "", WORK)
-        missing = [n for n in ("gcc", "g++", "dlltool") if not tc.tool(n).is_file()]
-        if missing:
-            raise SystemExit(f"Missing {', '.join(missing)} in {tc.bin}. Install mingw-w64-x86_64-gcc, or build "
-                             "with --toolchain and another msvcrt mingw-w64 toolchain (see engine/README.md).")
-        return tc
-    base = Path(folder)
-    bin_ = base / "bin" if (base / "bin").is_dir() else base
+    mingw = root / "mingw64" / "bin"
+    base = Path(folder).absolute() if folder else root / "mingw64"
+    if folder and base.name.lower() == "bin":
+        base = base.parent  # the build folder and the license lookup go by the toolchain's own folder
+    bin_ = base / "bin" if not folder or (base / "bin").is_dir() else base
+    work = ROOT / "build" / f"engine-{base.name}" if folder else WORK
+
+    def build_tool(name: str) -> Path:
+        # Prefer the selected toolchain, then PATH, then the original MSYS2 tools.
+        path = os.pathsep.join([str(bin_), os.environ.get("PATH", ""), str(mingw)])
+        exe = shutil.which(f"{name}.exe", path=path)
+        if not exe:
+            raise SystemExit(f"{name}.exe not found. Put it on PATH or install mingw-w64-x86_64-{name}.")
+        return Path(exe).absolute()
+
     for prefix in ("", "x86_64-w64-mingw32-"):
-        if all((bin_ / f"{prefix}{n}.exe").is_file() for n in ("gcc", "g++", "dlltool")):
-            return Toolchain(bin_, prefix, ROOT / "build" / f"engine-{base.name}")
-    raise SystemExit(f"No gcc.exe, g++.exe and dlltool.exe (or x86_64-w64-mingw32-gcc.exe and the rest) in {bin_}")
+        if all((bin_ / f"{prefix}{n}.exe").is_file() for n in ("gcc", "g++", "dlltool", "ar")):
+            return Toolchain(bin_, prefix, work, build_tool("cmake"), build_tool("ninja"))
+    raise SystemExit(f"Need gcc, g++, dlltool and ar in {bin_}. Install mingw-w64-x86_64-gcc or use --toolchain "
+                     "with an msvcrt mingw-w64 toolchain (see engine/README.md).")
 
 
 def run(cmd: list, **kw) -> subprocess.CompletedProcess:
@@ -118,27 +122,8 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def msys_root() -> Path:
-    root = Path(os.environ.get("MSYS2_ROOT") or "C:/msys64")
-    need = [root / "mingw64" / "bin" / exe for exe in ("cmake.exe", "ninja.exe")]
-    need.append(root / "mingw64" / "lib" / "libfribidi.a")
-    missing = [p for p in need if not p.is_file()]
-    if missing:
-        raise SystemExit(f"Missing {', '.join(p.name for p in missing)} under {root}. Install MSYS2 and the "
-                         "packages listed at the top of tools/build_engine.py, or set MSYS2_ROOT.")
-    if not (root / "var" / "lib" / "pacman" / "local" / FRIBIDI_PACKAGE).is_dir():
-        have = sorted(p.name for p in (root / "var" / "lib" / "pacman" / "local").glob("mingw-w64-x86_64-fribidi-*"))
-        raise SystemExit(f"The engine links MSYS2's FriBidi and ships the fribidi-1.0.18 tarball as its source, "
-                         f"so it needs {FRIBIDI_PACKAGE}; this MSYS2 has {', '.join(have) or 'none'}. Install that "
-                         "package, or move the fribidi pin in SOURCES and FRIBIDI_PACKAGE to the installed version.")
-    if not shutil.which("git"):
-        raise SystemExit("git not found on PATH (the build applies the engine patch with git apply).")
-    return root
-
-
-def tool_env(root: Path, tc: Toolchain) -> dict:
-    dirs = dict.fromkeys([str(tc.bin), str(root / "mingw64" / "bin")])  # the compilers first, then cmake and ninja
-    return dict(os.environ, PATH=os.pathsep.join([*dirs, os.environ.get("PATH", "")]))
+def tool_env(tc: Toolchain) -> dict:
+    return dict(os.environ, PATH=os.pathsep.join([str(tc.bin), os.environ.get("PATH", "")]))
 
 
 def fetch(name: str) -> Path:
@@ -193,7 +178,7 @@ def read_member(tar_path: Path, suffix: str) -> bytes:
     raise SystemExit(f"{suffix} not found in {tar_path.name}")
 
 
-def build_freetype(tar_path: Path, root: Path, tc: Toolchain, jobs: int) -> Path:
+def build_freetype(tar_path: Path, tc: Toolchain, jobs: int) -> Path:
     # named after the tarball, so a new FreeType pin never reuses the last one's library
     name = tar_path.name.removesuffix(".tar.xz")
     prefix = tc.work / f"{name}-install"
@@ -206,18 +191,79 @@ def build_freetype(tar_path: Path, root: Path, tc: Toolchain, jobs: int) -> Path
     with tarfile.open(tar_path, "r|xz") as tf:
         tf.extractall(src_root, filter="data")
     src = next(src_root.iterdir())
-    bin_ = root / "mingw64" / "bin"
-    env = tool_env(root, tc)
+    env = tool_env(tc)
     print("building FreeType")
-    run([bin_ / "cmake.exe", "-S", src.as_posix(), "-B", build.as_posix(), "-G", "Ninja",
+    run([tc.cmake, "-S", src.as_posix(), "-B", build.as_posix(), "-G", "Ninja",
+         f"-DCMAKE_MAKE_PROGRAM={tc.ninja.as_posix()}",
          "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", f"-DCMAKE_C_COMPILER={tc.tool('gcc').as_posix()}",
          f"-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}", "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_PNG=ON",
          "-DFT_DISABLE_BZIP2=ON", "-DFT_DISABLE_BROTLI=ON", "-DFT_DISABLE_ZLIB=ON"], env=env)
-    run([bin_ / "ninja.exe", "-C", build.as_posix(), "-j", str(jobs), "install"], env=env)
+    run([tc.ninja, "-C", build.as_posix(), "-j", str(jobs), "install"], env=env)
     return prefix
 
 
-def import_library(vlc: Path, root: Path, tc: Toolchain) -> Path:
+def build_fribidi(tar_path: Path, tc: Toolchain) -> Path:
+    """Build FriBidi in its own source tree. The table generators run on the same Windows host."""
+    name = tar_path.name.removesuffix(".tar.xz")
+    src = tc.work / name
+    lib, gen = src / "lib", src / "gen.tab"
+    if (lib / "libfribidi.a").is_file():
+        return src
+    print("building FriBidi")
+    if src.exists():
+        shutil.rmtree(src)
+    with tarfile.open(tar_path, "r|xz") as tf:
+        tf.extractall(tc.work, filter="data")
+
+    # Configure the public header as lib/meson.build does for mingw-w64.
+    version = name.removeprefix("fribidi-")
+    major, minor, micro = version.split(".")
+    config = (lib / "fribidi-config.h.in").read_text(encoding="utf-8")
+    for key, value in {
+        "configure_input": "Generated from fribidi-config.h.in", "PACKAGE": "fribidi",
+        "PACKAGE_NAME": "GNU FriBidi", "PACKAGE_BUGREPORT": "https://github.com/fribidi/fribidi/issues/new",
+        "FRIBIDI_VERSION": version, "FRIBIDI_MAJOR_VERSION": major, "FRIBIDI_MINOR_VERSION": minor,
+        "FRIBIDI_MICRO_VERSION": micro, "FRIBIDI_INTERFACE_VERSION": "4", "SIZEOF_INT": "4",
+        "FRIBIDI_MSVC_BUILD_PLACEHOLDER": "#undef FRIBIDI_BUILT_WITH_MSVC",
+    }.items():
+        config = config.replace(f"@{key}@", value)
+    (lib / "fribidi-config.h").write_text(config, encoding="utf-8")
+
+    env = tool_env(tc)
+    cc = [tc.tool("gcc"), "-std=gnu11", "-O2", f"-I{lib}", "-DHAVE_STRINGIZE", "-DSTDC_HEADERS",
+          "-DHAVE_STDLIB_H", "-DHAVE_STRING_H", "-DHAVE_STRINGS_H", "-DFRIBIDI_LIB_STATIC"]
+
+    # gen.tab/meson.build generates the Unicode version header before compiling the six table tools.
+    gen_cc = [*cc, "-I.", "-DDONT_HAVE_FRIBIDI_CONFIG_H"]
+
+    def generate(program: str, output: str, args: list[str], *objects: str) -> None:
+        exe = gen / f"{program}.exe"
+        run([*gen_cc, f"{program}.c", *objects, "-o", exe], cwd=gen, env=env)
+        result = run([exe, *args, program], cwd=gen, env=env)
+        (lib / output).write_text(result.stdout, encoding="utf-8", newline="\n")
+
+    generate("gen-unicode-version", "fribidi-unicode-version.h", ["unidata/ReadMe.txt", "unidata/BidiMirroring.txt"])
+    run([*gen_cc, "-c", "packtab.c"], cwd=gen, env=env)
+    for table, inputs in {
+        "bidi-type": ["UnicodeData"],
+        "joining-type": ["UnicodeData", "ArabicShaping"],
+        "arabic-shaping": ["UnicodeData"],
+        "mirroring": ["BidiMirroring"],
+        "brackets": ["BidiBrackets", "UnicodeData"],
+        "brackets-type": ["BidiBrackets"],
+    }.items():
+        args = ["2"] + [f"unidata/{f}.txt" for f in inputs]  # upstream table compression level
+        generate(f"gen-{table}-tab", f"{table}.tab.i", args, "packtab.o")
+
+    sources = sorted(lib.glob("fribidi*.c"))
+    run([*cc, "-DFRIBIDI_BUILD", "-c", *sources], cwd=lib, env=env)
+    objects = [src_file.with_suffix(".o").name for src_file in sources]
+    run([tc.tool("ar"), "rcs", "libfribidi.a.part", *objects], cwd=lib, env=env)
+    (lib / "libfribidi.a.part").replace(lib / "libfribidi.a")
+    return src
+
+
+def import_library(vlc: Path, tc: Toolchain) -> Path:
     """libvlccore's import library, from the export list in VLC's source."""
     names = [s.strip() for s in (vlc / "src" / "libvlccore.sym").read_text(encoding="utf-8").splitlines()
              if s.strip()]
@@ -225,7 +271,7 @@ def import_library(vlc: Path, root: Path, tc: Toolchain) -> Path:
     deffile.write_text("LIBRARY libvlccore.dll\nEXPORTS\n" + "".join(f"  {n}\n" for n in names),
                        encoding="ascii", newline="\n")
     implib = tc.work / "libvlccore.dll.a"
-    run([tc.tool("dlltool"), "-d", deffile, "-l", implib, "-D", "libvlccore.dll"], env=tool_env(root, tc))
+    run([tc.tool("dlltool"), "-d", deffile, "-l", implib, "-D", "libvlccore.dll"], env=tool_env(tc))
     return implib
 
 
@@ -241,20 +287,19 @@ def skins2_sources(skins2: Path) -> list[Path]:
     return sorted(found)
 
 
-def compile_and_link(vlc: Path, freetype: Path, implib: Path, root: Path, tc: Toolchain, jobs: int) -> Path:
+def compile_and_link(vlc: Path, freetype: Path, fribidi: Path, implib: Path, tc: Toolchain, jobs: int) -> Path:
     skins2 = vlc / "modules" / "gui" / "skins2"
-    lib = root / "mingw64" / "lib"
     obj_dir = tc.work / "obj"
     if obj_dir.exists():
         shutil.rmtree(obj_dir)
     obj_dir.mkdir(parents=True)
-    env = tool_env(root, tc)
+    env = tool_env(tc)
     # realpath() comes from VLC's compat folder, which VLC links into every module that needs it
     srcs = skins2_sources(skins2) + [vlc / "compat" / "realpath.c"]
     flags = ["-O2", "-g0", "-mms-bitfields", "-fno-strict-aliasing", "-Wno-deprecated-declarations",
              "-DHAVE_CONFIG_H", "-D__PLUGIN__", '-DMODULE_STRING="nocturne"', "-DWIN32_SKINS",
              "-U_OFF_T_", "-U_off_t", f"-I{ENGINE}", f"-I{vlc / 'include'}",
-             f"-I{freetype / 'include' / 'freetype2'}", f"-I{root / 'mingw64' / 'include' / 'fribidi'}"]
+             f"-I{freetype / 'include' / 'freetype2'}", f"-I{fribidi / 'lib'}"]
     print(f"compiling {len(srcs)} files")
 
     def compile_one(src: Path) -> Path:
@@ -274,7 +319,7 @@ def compile_and_link(vlc: Path, freetype: Path, implib: Path, root: Path, tc: To
     # -static keeps libstdc++, libgcc and winpthreads (llvm-mingw: libc++, libunwind and compiler-rt) inside
     # the DLL; the Windows libraries are import archives, so those still resolve to the system DLLs
     run([tc.tool("g++"), "-shared", "-static", "-s", "-o", dll, *objs, implib,
-         freetype / "lib" / "libfreetype.a", lib / "libfribidi.a",
+         freetype / "lib" / "libfreetype.a", fribidi / "lib" / "libfribidi.a",
          "-Wl,--exclude-all-symbols", "-Wl,--enable-stdcall-fixup", *[f"-l{n}" for n in SYSTEM_LIBS]], env=env)
     return dll
 
@@ -330,33 +375,49 @@ def check_dll(dll: Path) -> None:
 
 
 def toolchain_versions(root: Path, tc: Toolchain) -> str:
-    """The compiler that built the DLL and the MSYS2 package versions the build used, like pacman -Q."""
-    banner = run([tc.tool("gcc"), "--version"], env=tool_env(root, tc)).stdout.splitlines()[0].strip()
+    """Record the tools in use, including pacman versions only for tools from MSYS2."""
+    env = tool_env(tc)
+    lines = []
+    for exe in (tc.tool("gcc"), tc.tool("g++"), tc.cmake, tc.ninja):
+        banner = run([exe, "--version"], env=env).stdout.splitlines()[0].strip()
+        lines.append(f"Built with {exe.name}: {banner}")
     # the folder's last two names only, so the archive carries no user's path
-    lines = [f"Built with {tc.tool('gcc').name}: {banner}", f"Compilers from {tc.bin.parent.name}/{tc.bin.name}", "",
-             "MSYS2 packages (pacman -Q):"]
+    lines.append(f"Compilers from {tc.bin.parent.name}/{tc.bin.name}")
+    mingw = root / "mingw64" / "bin"
+    packages = set(TOOLCHAIN_PACKAGES) if tc.bin == mingw else set()
+    packages.update(f"mingw-w64-x86_64-{exe.stem}" for exe in (tc.cmake, tc.ninja) if exe.parent == mingw)
+    if not packages:
+        return "\n".join(lines) + "\n"
+    lines.extend(["", "MSYS2 packages (pacman -Q):"])
     for desc in sorted((root / "var" / "lib" / "pacman" / "local").glob("mingw-w64-x86_64-*/desc")):
         fields = desc.read_text(encoding="utf-8").splitlines()
         name, version = fields[fields.index("%NAME%") + 1], fields[fields.index("%VERSION%") + 1]
-        if name in TOOLCHAIN_PACKAGES:
+        if name in packages:
             lines.append(f"{name} {version}")
     return "\n".join(lines) + "\n"
 
 
-def collect_licenses(vlc: Path, freetype_tar: Path, root: Path, out: Path) -> None:
-    dest = out / "licenses"
+def collect_licenses(vlc: Path, freetype_tar: Path, fribidi: Path, tc: Toolchain) -> None:
+    dest = tc.out / "licenses"
     # the installer packs every file here, so one left by an older build would ship again
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    shares = root / "mingw64" / "share" / "licenses"
     shutil.copyfile(vlc / "COPYING", dest / "Nocturne-engine-GPL-2.0.txt")
     # FreeType is dual-licensed; the engine is GPL 2, so it takes FreeType's GPL 2 option (the FTL isn't
     # GPL 2 compatible). LICENSE.TXT states the choice; the GPL 2 text is the engine's own.
     (dest / "FreeType-LICENSE.txt").write_bytes(read_member(freetype_tar, "/LICENSE.TXT"))
-    shutil.copyfile(shares / "fribidi" / "COPYING", dest / "GNU-FriBidi-LGPL-2.1.txt")
-    shutil.copyfile(shares / "winpthreads" / "COPYING", dest / "winpthreads-COPYING.txt")
-    shutil.copyfile(shares / "crt" / "COPYING.MinGW-w64-runtime.txt", dest / "mingw-w64-runtime-COPYING.txt")
+    shutil.copyfile(fribidi / "COPYING", dest / "GNU-FriBidi-LGPL-2.1.txt")
+    # llvm-mingw puts runtime licenses in each target's sysroot. MSYS2 groups them by package.
+    share = tc.bin.parent / "x86_64-w64-mingw32" / "share" / "mingw32"
+    if (share / "COPYING.winpthreads.txt").is_file():
+        pthreads, crt = share / "COPYING.winpthreads.txt", share / "COPYING.MinGW-w64-runtime.txt"
+    else:
+        licenses = tc.bin.parent / "share" / "licenses"
+        pthreads = licenses / "winpthreads" / "COPYING"
+        crt = licenses / "crt" / "COPYING.MinGW-w64-runtime.txt"
+    shutil.copyfile(pthreads, dest / "winpthreads-COPYING.txt")
+    shutil.copyfile(crt, dest / "mingw-w64-runtime-COPYING.txt")
 
 
 def source_archive(vlc: Path, tarballs: list[Path], out_dir: Path, toolchain: str) -> Path:
@@ -396,7 +457,9 @@ def source_archive(vlc: Path, tarballs: list[Path], out_dir: Path, toolchain: st
 
 def build(jobs: int = 2, toolchain: str | None = None) -> Path:
     """Build everything into build/engine/out (or the --toolchain build's own folder) and return that folder."""
-    root = msys_root()
+    if not shutil.which("git"):
+        raise SystemExit("git not found on PATH (the build applies the engine patch with git apply).")
+    root = Path(os.environ.get("MSYS2_ROOT") or "C:/msys64").absolute()
     tc = find_toolchain(root, toolchain)
     vlc_tar, freetype_tar, fribidi_tar = fetch("vlc"), fetch("freetype"), fetch("fribidi")
     if tc.out.exists():
@@ -406,11 +469,12 @@ def build(jobs: int = 2, toolchain: str | None = None) -> Path:
     print(versions, end="")
     vlc = extract_vlc(vlc_tar, tc.work)
     apply_patch(vlc / "modules" / "gui" / "skins2", tc.work)
-    freetype = build_freetype(freetype_tar, root, tc, jobs)
-    implib = import_library(vlc, root, tc)
-    dll = compile_and_link(vlc, freetype, implib, root, tc, jobs)
+    freetype = build_freetype(freetype_tar, tc, jobs)
+    fribidi = build_fribidi(fribidi_tar, tc)
+    implib = import_library(vlc, tc)
+    dll = compile_and_link(vlc, freetype, fribidi, implib, tc, jobs)
     check_dll(dll)
-    collect_licenses(vlc, freetype_tar, root, tc.out)
+    collect_licenses(vlc, freetype_tar, fribidi, tc)
     source_archive(vlc, [freetype_tar, fribidi_tar], tc.out, versions)
     print(f"built {dll} ({dll.stat().st_size // 1024} KB)")
     return tc.out

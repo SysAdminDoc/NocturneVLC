@@ -3,8 +3,8 @@ engine), the engine's source archive and SHA256SUMS.txt.
 
     .venv\\Scripts\\python tools\\release.py
 
-Needs Inno Setup 6.6 or newer (dark wizard style) and what tools/build_engine.py needs (git and MSYS2's
-mingw64 toolchain). ISCC.exe is looked up in the ISCC environment variable, then on PATH, then in Inno
+Needs Inno Setup 6.6 or newer (dark wizard style) and what tools/build_engine.py's default build needs (git
+and MSYS2's mingw64 gcc, CMake and Ninja). ISCC.exe is looked up in the ISCC environment variable, then on PATH, then in Inno
 Setup's default install folders.
 """
 from __future__ import annotations

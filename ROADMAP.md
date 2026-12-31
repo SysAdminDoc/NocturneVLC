@@ -88,13 +88,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: the patch checks the return, the round trip stays byte-identical, Arabic and Hebrew titles render as before, and a build with the call forced to return zero draws the original text once with one free.
   Complexity: S
 
-- [ ] P3: Build FriBidi from its pinned tarball so the toolchain fallback stands alone
-  Why: `--toolchain` swaps the compilers, but the build still needs MSYS2's mingw64 `libfribidi.a`, `cmake.exe` and `ninja.exe`, and MSYS2 has begun dropping MINGW64 builds of leaf packages.
-  Evidence: `msys_root` in `tools/build_engine.py:121-133`; MSYS2 news for 2026-10-24.
-  Touches: `tools/build_engine.py` (compile FriBidi 1.0.18 from the tarball it already pins, with the chosen compiler; find cmake and ninja on PATH as well; `collect_licenses` copies the FriBidi, winpthreads and CRT license files from MSYS2's `share/licenses` today, so take FriBidi's from its tarball and the other two from the toolchain; `toolchain_versions` and the include and library paths), `engine/README.md`.
-  Acceptance: with MSYS2 out of reach, `py -3.13 tools/build_engine.py --toolchain <llvm-mingw folder>` finishes the whole run: a DLL that `check_dll` passes and that draws a right-to-left title, every license file, a source archive and a TOOLCHAIN.txt naming the compilers actually used.
-  Complexity: M
-
 - [ ] P3: Build on Python 3.14
   Why: Python 3.13 no longer gets regular Windows installers, and the build's dependencies already ship wheels for 3.14.
   Evidence: PEP 719 ("3.13.16: Thursday, 2026-10-01 (Final regular bugfix release with binary installers)"); PyPI lists `pillow-13.0.0-cp314-cp314-win_amd64.whl` and `resvg_py-0.6.0-cp310-abi3-win_amd64.whl`.
