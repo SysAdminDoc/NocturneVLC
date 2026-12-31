@@ -25,13 +25,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: Subtitle opens a dark menu with Add Subtitle File, Disable and one entry per track with the active one checked. An added .srt shows at once, picking a track switches to it, the track entries are grayed with nothing playing, and stock skins2 still opens VLC's full menu from the same button.
   Complexity: M
 
-- [ ] P2: Engine monitor switch for 225%, 250% and 300%
-  Why: the skin and Setup have the 225, 250 and 300 builds, but the engine's monitor switch still stops at 200, so dragging VLC to a 250% monitor loads the 200% build.
-  Evidence: `matchMonitorScale` in `engine/nocturne-engine.patch` (`want > 200 ? 200`); Setup's `ScaleAt` list in `installer/Nocturne.iss`.
-  Touches: `engine/nocturne-engine.patch` (`matchMonitorScale` picks the nearest of 100, 125, 150, 175, 200, 225, 250 and 300, the same list as Setup's `ScaleAt`), engine/README.
-  Acceptance: `matchMonitorScale` maps 216, 240 and 288 dpi to 225, 250 and 300 and never asks for a 275 build; the engine builds and a drag between this PC's monitors still switches sizes.
-  Complexity: S
-
 - [ ] P3: Build on Python 3.14
   Why: Python 3.13 no longer gets regular Windows installers, and the build's dependencies already ship wheels for 3.14.
   Evidence: PEP 719 ("3.13.16: Thursday, 2026-10-01 (Final regular bugfix release with binary installers)"); PyPI lists `pillow-13.0.0-cp314-cp314-win_amd64.whl` and `resvg_py-0.6.0-cp310-abi3-win_amd64.whl`.
