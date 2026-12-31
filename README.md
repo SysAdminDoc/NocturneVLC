@@ -34,6 +34,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - VLC's Continue playback setting (Tools > Preferences > Interface) works with the skin. On Ask, the default, a "Continue where you left off" button shows at the right of the menu bar for six seconds when a file opens that you stopped partway through. On Always it picks up there right away (with the engine).
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
+- Media has Open Recent Media and Open Capture Device, like VLC's standard Media menu (with the engine).
 - Builds for every Windows display scale from 100% to 300%, each drawn at its own size, so text and icons stay sharp. Drag VLC to a monitor with another scale and it switches to that monitor's size on its own, in the same spot and without stopping what's playing (with the engine).
 - Dark by default, plus a light version and a true-black one for OLED screens. Setup asks which you want.
 

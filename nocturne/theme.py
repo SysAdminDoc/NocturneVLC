@@ -367,6 +367,9 @@ class Build:
     MENUS = (("Media", "menu_media.show()"), ("Playback", "dialogs.miscPopup()"), ("Audio", "dialogs.audioPopup()"),
              ("Video", "dialogs.videoPopup()"), ("Subtitle", "dialogs.popup()"), ("Tools", "menu_tools.show()"),
              ("View", "menu_view.show()"), ("Help", "dialogs.popup()"))
+    # The engine's own menus, opened by a button drawn over the stock one. VLC's own skin engine doesn't know
+    # engine.popup(), so it drops that button and the stock one opens a menu with only actions it can run.
+    ENGINE_MENUS = {"Media": "engine.popup(menu_media_engine)", "Tools": "engine.popup(menu_tools_engine)"}
 
     def menu_bar(self, L: str) -> list[str]:
         P, W, TB, MB = self.P, self.W, self.TB, self.MB
@@ -380,6 +383,9 @@ class Build:
             ids = self.label_button(f"menu_{label.lower()}", label, w, h, bg=C.MENU_BG, text_color=C.TEXT,
                                     radius=5)
             out.append(self.button(f"{L}_menu_{label.lower()}", x, y, ids, action, "", "tl-tl"))
+            if label in self.ENGINE_MENUS:
+                out.append(self.button(f"{L}_menu_{label.lower()}_engine", x, y, ids, self.ENGINE_MENUS[label], "",
+                                       "tl-tl"))
             x += w + P(1)
         out.append(self.resume_button(L, W - P(8), y, h, C.MENU_BG))
         return out
@@ -970,16 +976,25 @@ class Build:
                     kids.append(el("MenuItem", {"label": it[0], "action": it[1]}, indent=2))
             return el("PopupMenu", {"id": mid}, kids, indent=1)
 
+        opens = [("Open File...", "dialogs.fileSimple()"), ("Open Multiple Files...", "dialogs.file()"),
+                 ("Open Folder...", "dialogs.directory()"), ("Open Disc...", "dialogs.disc()"),
+                 ("Open Network Stream...", "dialogs.net()")]
+        media_rest = [None, ("Open Playlist...", "playlist.load()"), ("Save Playlist...", "playlist.save()"), None,
+                      ("Convert / Stream...", "dialogs.streamingWizard()"), None, ("Quit", "vlc.quit()")]
+        full_vlc = [None, ("Full VLC Menu...", "dialogs.popup()"), ("Preferences", "dialogs.prefs()")]
         return [
-            menu("menu_media", [("Open File...", "dialogs.fileSimple()"), ("Open Multiple Files...", "dialogs.file()"),
-                                ("Open Folder...", "dialogs.directory()"), ("Open Disc...", "dialogs.disc()"),
-                                ("Open Network Stream...", "dialogs.net()"), None,
-                                ("Open Playlist...", "playlist.load()"), ("Save Playlist...", "playlist.save()"), None,
-                                ("Convert / Stream...", "dialogs.streamingWizard()"), None, ("Quit", "vlc.quit()")]),
+            # VLC's own skin engine keys popup actions by position and stops running the ones past an item it
+            # dropped, so the stock menus hold only actions it knows and the engine's copies (opened through
+            # ENGINE_MENUS) put the rest where VLC's standard menus have them
+            menu("menu_media", opens + media_rest),
+            menu("menu_media_engine", opens + [("Open Capture Device...", "dialogs.capture()"),
+                                               ("Open Recent Media", "vlc.recentMedia()")] + media_rest),
             menu("menu_tools", [("Equalizer", "eq.show()"), ("Media Information", "dialogs.fileInfo()"),
-                                ("Messages", "dialogs.messages()"), None,
-                                ("Full VLC Menu...", "dialogs.popup()"), ("Preferences", "dialogs.prefs()"), None,
-                                ("Effects and Filters", "dialogs.extended()"), ("Bookmarks", "dialogs.bookmarks()")]),
+                                ("Messages", "dialogs.messages()")] + full_vlc),
+            menu("menu_tools_engine", [("Equalizer", "eq.show()"), ("Effects and Filters", "dialogs.extended()"),
+                                       ("Media Information", "dialogs.fileInfo()"),
+                                       ("Bookmarks", "dialogs.bookmarks()"), ("Messages", "dialogs.messages()")]
+                 + full_vlc),
             menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
                                ("Hide Playlist", "main.setLayout(player)"),
                                ("Minimal View", "main.setLayout(minimal)"), None,

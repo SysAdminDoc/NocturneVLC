@@ -10,20 +10,13 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The playlist shows titles in one column. The column view belongs to VLC's standard interface.
 - Subtitle and Help on the menu bar open VLC's full menu, which holds the Subtitle and Help submenus. VLC 3 gives skins no way to open those menus, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
-- Without the engine (32-bit VLC), Tools ends with a divider and no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know and the divider before them stays. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason. The seek bar has no chapter marks and doesn't show the time under the pointer.
+- Without the engine (32-bit VLC), Media has no Open Capture Device or Open Recent Media and Tools has no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason. The seek bar has no chapter marks and doesn't show the time under the pointer.
 - Tooltips use VLC's built-in font, because a skin's fonts load after the setting that picks the tooltip font.
 - In the minimal view a playing video only shows in fullscreen. VLC's skin engine puts a video with no video area in the layout into its fullscreen window, and a skin can't grow the window when a video starts.
 - Playing items get the accent color, but the row can't get its own background or icon. skins2 only offers that for selected rows.
 - The playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 
 ## Research-Driven Additions
-
-- [ ] P2: Media > Open Recent Media
-  Why: VLC's standard Media menu lists recent media and the skin's doesn't. The engine already reads that list from `vlc-qt-interface.ini` for Continue playback.
-  Evidence: `modules/gui/qt/menus.cpp:376-382` ("Open &Recent Media", shown only when `qt-recentplay` is on, placed after Open Network Stream and Open Capture Device, above the first divider); `modules/gui/qt/recents.cpp:84-118` (`addRecent` skips everything when the setting is off and anything `qt-recentplay-filter` matches, caps the list and calls `save()` on every add, and the destructor saves again at exit); `VlcProc::loadResumeTimes` in `engine/nocturne-engine.patch` already parses `[RecentsMRL]`, but into a `std::map` that drops the order. Stock skins2 keys popup actions by position in a `std::map` and runs one only when `n < m_actions.size()` (`src/popup.cpp:76`), so a dropped item in mid-menu turns off the last entries, Quit included. That's why engine-only items sit last today.
-  Touches: `engine/nocturne-engine.patch` (`win32/win32_popup.cpp` a submenu built from `[RecentsMRL] list=` in order each time it opens, at most ten items as Qt shows, so Qt's filter and cap come with it; `parser/interpreter.cpp` the new action and one that opens a named popup; only if Qt turns out not to add files played under a skin, `src/vlcproc.cpp` adding them with Qt's rules), `nocturne/theme.py` (a second Media popup in Qt's order, opened by an engine-only Media button stacked over the stock one, so stock skins2 drops the button and keeps today's menu; the same for Tools, which lets stock Tools lose its trailing divider), `tests/test_build.py`, the stock skins2 lines in "Limits of VLC skins".
-  Acceptance: with the engine, Media > Open Recent Media sits where VLC puts it and opens a dark list of the same items VLC's own menu would show, newest first. Picking one plays it, files played this session show up without a restart, `qt-recentplay=0` hides the entry and records nothing, a path matching `qt-recentplay-filter` never shows, and Quit stays last. There's no Clear entry: Qt keeps its own copy of the list and rewrites the file on the next add and at exit, and its Clear isn't reachable under a skin. Stock skins2 gets today's Media menu and a Tools menu with no trailing divider, every entry working.
-  Complexity: M
 
 - [ ] P2: A Subtitle menu of its own
   Why: the skin's Subtitle button opens VLC's whole right-click menu, where subtitles sit one submenu down. A 2026-12-29 r/VLC thread called switching subtitle and audio tracks "a chore", and #1 asks for more subtitle tools in the skin.
@@ -37,13 +30,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Evidence: `matchMonitorScale` in `engine/nocturne-engine.patch` (`want > 200 ? 200`); Setup's `ScaleAt` list in `installer/Nocturne.iss`.
   Touches: `engine/nocturne-engine.patch` (`matchMonitorScale` picks the nearest of 100, 125, 150, 175, 200, 225, 250 and 300, the same list as Setup's `ScaleAt`), engine/README.
   Acceptance: `matchMonitorScale` maps 216, 240 and 288 dpi to 225, 250 and 300 and never asks for a 275 build; the engine builds and a drag between this PC's monitors still switches sizes.
-  Complexity: S
-
-- [ ] P3: Media > Open Capture Device
-  Why: VLC's standard Media menu has it for webcams, capture cards and the desktop, and Qt's dialogs provider still answers that request under a skin.
-  Evidence: `modules/gui/qt/menus.cpp:369-370` ("Open &Capture Device...", right after Open Network Stream); `modules/gui/qt/dialogs_provider.cpp:165` (`case INTF_DIALOG_CAPTURE:`). The engine's `dialogs.extended()` and `dialogs.bookmarks()` go the same way.
-  Touches: `engine/nocturne-engine.patch` (`commands/cmd_dialogs.hpp`, `parser/interpreter.cpp`, `src/dialogs.cpp`), `nocturne/theme.py` (the engine's own Media popup from Open Recent Media, after Open Network Stream).
-  Acceptance: Media > Open Capture Device opens VLC's Open Media window on its Capture Device tab, Quit stays last, and stock skins2 shows today's Media menu.
   Complexity: S
 
 - [ ] P3: Keep the original text when FriBidi fails

@@ -38,15 +38,16 @@ index cf8e597..f5f9f90 100644
  
  #endif
 diff --git a/commands/cmd_dialogs.hpp b/commands/cmd_dialogs.hpp
-index 8c2b39e..5352126 100644
+index 8c2b39e..bf5b230 100644
 --- a/commands/cmd_dialogs.hpp
 +++ b/commands/cmd_dialogs.hpp
-@@ -53,6 +53,8 @@ DEFC( Net,                showNet( true ) )
+@@ -53,6 +53,9 @@ DEFC( Net,                showNet( true ) )
  DEFC( Messages,           showMessages() )
  DEFC( Prefs,              showPrefs() )
  DEFC( FileInfo,           showFileInfo() )
 +DEFC( Extended,           showExtended() )
 +DEFC( Bookmarks,          showBookmarks() )
++DEFC( Capture,            showCapture() )
  
  DEFC( Add,                showFile( false ) )
  DEFC( PlaylistLoad,       showPlaylistLoad() )
@@ -293,10 +294,10 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
-index d4e6044..40a056d 100644
+index d4e6044..28bbd79 100644
 --- a/parser/interpreter.cpp
 +++ b/parser/interpreter.cpp
-@@ -44,6 +44,70 @@
+@@ -44,6 +44,81 @@
  #include "../src/vlcproc.hpp"
  
  #include <new>
@@ -363,20 +364,33 @@ index d4e6044..40a056d 100644
 +private:
 +    std::string m_name;
 +};
++
++/* Nocturne: vlc.recentMedia() marks the PopupMenu item that becomes Open Recent Media, a submenu the
++ * popup fills from VLC's recent list each time it opens (Popup::addItem looks for this type) */
++class CmdRecentMedia: public CmdGeneric
++{
++public:
++    CmdRecentMedia( intf_thread_t *pIntf ): CmdGeneric( pIntf ) { }
++    virtual ~CmdRecentMedia() { }
++    virtual void execute() { }
++    virtual std::string getType() const { return "recent media"; }
++};
 +}
  
  
  Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
-@@ -65,6 +129,8 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -65,6 +140,10 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "dialogs.messages()", CmdDlgMessages )
      REGISTER_CMD( "dialogs.prefs()", CmdDlgPrefs )
      REGISTER_CMD( "dialogs.fileInfo()", CmdDlgFileInfo )
 +    REGISTER_CMD( "dialogs.extended()", CmdDlgExtended )
 +    REGISTER_CMD( "dialogs.bookmarks()", CmdDlgBookmarks )
++    REGISTER_CMD( "dialogs.capture()", CmdDlgCapture )
++    REGISTER_CMD( "vlc.recentMedia()", CmdRecentMedia )
      REGISTER_CMD( "dialogs.streamingWizard()", CmdDlgStreamingWizard )
  
      REGISTER_CMD( "dialogs.popup()", CmdDlgShowPopupMenu )
-@@ -99,6 +165,9 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
+@@ -99,6 +178,9 @@ Interpreter::Interpreter( intf_thread_t *pIntf ): SkinObject( pIntf )
      REGISTER_CMD( "vlc.stop()", CmdStop )
      REGISTER_CMD( "vlc.faster()", CmdFaster )
      REGISTER_CMD( "vlc.slower()", CmdSlower )
@@ -386,7 +400,7 @@ index d4e6044..40a056d 100644
      REGISTER_CMD( "vlc.mute()", CmdMute )
      REGISTER_CMD( "vlc.volumeUp()", CmdVolumeUp )
      REGISTER_CMD( "vlc.volumeDown()", CmdVolumeDown )
-@@ -325,6 +394,12 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
+@@ -325,6 +407,25 @@ CmdGeneric *Interpreter::parseAction( const std::string &rAction, Theme *pTheme
              }
          }
      }
@@ -396,10 +410,23 @@ index d4e6044..40a056d 100644
 +        // 14 is the size of "option.toggle("
 +        pCommand = new CmdToggleOption( getIntf(), rAction.substr( 14, rAction.size() - 15 ) );
 +    }
++    else if( rAction.compare( 0, 13, "engine.popup(" ) == 0 && rAction.size() > 14 &&
++             rAction[rAction.size() - 1] == ')' )
++    {
++        // Nocturne: open a PopupMenu, like "<id>.show()", in a form VLC's own skin engine doesn't
++        // know, so it drops the button and a stock one under it opens the menu it can run
++        // (13 is the size of "engine.popup(")
++        std::string popupId = rAction.substr( 13, rAction.size() - 14 );
++        Popup *pPopup = pTheme->getPopupById( popupId );
++        if( pPopup )
++            pCommand = new CmdShowPopup( getIntf(), *pPopup );
++        else
++            msg_Err( getIntf(), "unknown popup (%s)", popupId.c_str() );
++    }
  
      if( pCommand )
      {
-@@ -486,6 +561,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
+@@ -486,6 +587,10 @@ VarBool *Interpreter::getVarBool( const std::string &rName, Theme *pTheme )
                      return NULL;
                  }
              }
@@ -411,7 +438,7 @@ index d4e6044..40a056d 100644
              {
                  msg_Err( getIntf(), "cannot resolve boolean variable: %s",
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..77a10c1 100644
+index 465e310..9a80901 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
 @@ -122,13 +122,14 @@ Dialogs::~Dialogs()
@@ -433,7 +460,7 @@ index 465e310..77a10c1 100644
      }
  }
  
-@@ -319,6 +320,24 @@ void Dialogs::showFileInfo()
+@@ -319,6 +320,34 @@ void Dialogs::showFileInfo()
  }
  
  
@@ -455,14 +482,24 @@ index 465e310..77a10c1 100644
 +}
 +
 +
++void Dialogs::showCapture()
++{
++    // Qt's dialogs provider opens its Open Media window on the Capture Device tab for this
++    if( m_pProvider && m_pProvider->pf_show_dialog )
++    {
++        m_pProvider->pf_show_dialog( m_pProvider, INTF_DIALOG_CAPTURE, 0, NULL );
++    }
++}
++
++
  void Dialogs::showStreamingWizard()
  {
      if( m_pProvider && m_pProvider->pf_show_dialog )
 diff --git a/src/dialogs.hpp b/src/dialogs.hpp
-index 1a65c04..ce6cebd 100644
+index 1a65c04..28215aa 100644
 --- a/src/dialogs.hpp
 +++ b/src/dialogs.hpp
-@@ -83,6 +83,12 @@ public:
+@@ -83,6 +83,15 @@ public:
      /// Show the FileInfo dialog
      void showFileInfo();
  
@@ -471,6 +508,9 @@ index 1a65c04..ce6cebd 100644
 +
 +    /// Show the Bookmarks dialog
 +    void showBookmarks();
++
++    /// Nocturne: show the Open Media window on its Capture Device tab
++    void showCapture();
 +
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
@@ -674,6 +714,51 @@ index 3aff7ba..17e8ee9 100644
      /// Get the position of the mouse
      virtual void getMousePos( int &rXPos, int &rYPos ) const = 0;
  
+diff --git a/src/os_popup.hpp b/src/os_popup.hpp
+index ce02aad..6cdb877 100644
+--- a/src/os_popup.hpp
++++ b/src/os_popup.hpp
+@@ -52,6 +52,14 @@ public:
+     /// Return the position of the item identified by the given id
+     virtual int getPosFromId( int id ) const = 0;
+ 
++    /// Nocturne: a submenu of recent media at pos, filled each time the popup opens; a plain
++    /// item where the OS popup has no such submenu
++    virtual void addRecentMedia( const std::string &rLabel, int pos ) { addItem( rLabel, pos ); }
++
++    /// Nocturne: run a chosen item that has no position (a recent media entry), returning
++    /// false when the id isn't one
++    virtual bool runExtraItem( int id ) { (void)id; return false; }
++
+ protected:
+     OSPopup( intf_thread_t *pIntf ): SkinObject( pIntf ) { }
+ };
+diff --git a/src/popup.cpp b/src/popup.cpp
+index 1001f3f..009a200 100644
+--- a/src/popup.cpp
++++ b/src/popup.cpp
+@@ -58,7 +58,11 @@ void Popup::hide()
+ 
+ void Popup::addItem( const std::string &rLabel, CmdGeneric &rCmd, int pos )
+ {
+-    m_pOsPopup->addItem( rLabel, pos );
++    // Nocturne: vlc.recentMedia() is a submenu the OS popup fills when it opens
++    if( rCmd.getType() == "recent media" )
++        m_pOsPopup->addRecentMedia( rLabel, pos );
++    else
++        m_pOsPopup->addItem( rLabel, pos );
+     m_actions[pos] = &rCmd;
+ }
+ 
+@@ -72,6 +76,8 @@ void Popup::addSeparator( int pos )
+ 
+ void Popup::handleEvent( const EvtMenu &rEvent )
+ {
++    if( m_pOsPopup->runExtraItem( rEvent.getItemId() ) )
++        return;
+     unsigned int n = m_pOsPopup->getPosFromId( rEvent.getItemId() );
+     if( (n < m_actions.size()) && m_actions[n] )
+     {
 diff --git a/src/skin_main.cpp b/src/skin_main.cpp
 index 69bbf0f..c6af4a0 100644
 --- a/src/skin_main.cpp
@@ -1251,7 +1336,7 @@ index b50f540..3cfa987 100644
      DEFINE_CALLBACK( Tooltip, Show );
  };
 diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
-index 1fc6f22..ee0358c 100644
+index 1fc6f22..0a8e7e2 100644
 --- a/src/vlcproc.cpp
 +++ b/src/vlcproc.cpp
 @@ -33,6 +33,8 @@
@@ -1263,17 +1348,18 @@ index 1fc6f22..ee0358c 100644
  
  #include "vlcproc.hpp"
  #include "os_factory.hpp"
-@@ -55,6 +57,9 @@
+@@ -55,6 +57,10 @@
  #include "../utils/var_bool.hpp"
  #include "../utils/var_string.hpp"
  #include <sstream>
 +#include <utility>
 +#include <vector>
++#include <regex>
 +#include <cctype>
  
  #include <cassert>
  
-@@ -82,7 +87,8 @@ void VlcProc::destroy( intf_thread_t *pIntf )
+@@ -82,7 +88,8 @@ void VlcProc::destroy( intf_thread_t *pIntf )
  #define SET_VOLUME(m,v,b)     ((Volume*)(m).get())->setVolume(v,b)
  
  VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
@@ -1283,7 +1369,7 @@ index 1fc6f22..ee0358c 100644
  {
      // Create and register VLC variables
      VarManager *pVarManager = VarManager::instance( getIntf() );
-@@ -122,6 +128,9 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+@@ -122,6 +129,9 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
      REGISTER_VAR( m_cVarMute, VarBoolImpl, "vlc.isMute" )
      REGISTER_VAR( m_cVarEqualizer, VarBoolImpl, "equalizer.isEnabled" )
      REGISTER_VAR( m_cVarEqPreamp, EqualizerPreamp, "equalizer.preamp" )
@@ -1293,7 +1379,7 @@ index 1fc6f22..ee0358c 100644
  
  #undef REGISTER_VAR
      m_cVarSpeed = VariablePtr( new VarText( getIntf(), false ) );
-@@ -180,11 +189,15 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
+@@ -180,11 +190,15 @@ VlcProc::VlcProc( intf_thread_t *pIntf ): SkinObject( pIntf ),
  
      // initialize variables referring to libvlc and playlist objects
      init_variables();
@@ -1309,7 +1395,7 @@ index 1fc6f22..ee0358c 100644
      if( m_pVout )
      {
          vlc_object_release( m_pVout );
-@@ -403,6 +416,9 @@ int VlcProc::onGenericCallback2( vlc_object_t *pObj, const char *pVariable,
+@@ -403,6 +417,9 @@ int VlcProc::onGenericCallback2( vlc_object_t *pObj, const char *pVariable,
              case INPUT_EVENT_ES:
              case INPUT_EVENT_CHAPTER:
              case INPUT_EVENT_RECORD:
@@ -1319,7 +1405,7 @@ index 1fc6f22..ee0358c 100644
                  b_remove = true;
                  break;
              case INPUT_EVENT_VOUT:
-@@ -447,6 +463,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -447,6 +464,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          // ensure the playtree is also updated
          // (highlights the new item to be played back)
          getPlaytreeVar().onUpdateCurrent( true );
@@ -1329,7 +1415,7 @@ index 1fc6f22..ee0358c 100644
      }
  
      switch( newVal.i_int )
-@@ -465,6 +484,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -465,6 +485,9 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              float pos = var_GetFloat( pInput, "position" );
              SET_STREAMTIME( m_cVarTime, pos, false );
              SET_BOOL( m_cVarSeekable, pos != 0.0 );
@@ -1339,7 +1425,7 @@ index 1fc6f22..ee0358c 100644
              break;
          }
  
-@@ -523,9 +545,15 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -523,9 +546,15 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              var_Change( pInput, "chapter", VLC_VAR_CHOICESCOUNT,
                          &chapters_count, NULL );
              SET_BOOL( m_cVarDvdActive, chapters_count.i_int > 0 );
@@ -1355,7 +1441,7 @@ index 1fc6f22..ee0358c 100644
          case INPUT_EVENT_RECORD:
              SET_BOOL( m_cVarRecording, var_GetBool( pInput, "record" ) );
              break;
-@@ -534,6 +562,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -534,6 +563,8 @@ void VlcProc::on_intf_event_changed( vlc_object_t* p_obj, vlc_value_t newVal )
              msg_Dbg( getIntf(), "end of input detected for %p",
                       (void *)pInput );
  
@@ -1364,7 +1450,7 @@ index 1fc6f22..ee0358c 100644
              var_DelCallback( pInput, "intf-event", onGenericCallback2, this );
              var_DelCallback( pInput, "bit-rate", onGenericCallback, this );
              var_DelCallback( pInput, "sample-rate", onGenericCallback, this );
-@@ -678,8 +708,278 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -678,8 +709,334 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          pFscWindow->onMouseMoved();
  }
  
@@ -1433,24 +1519,20 @@ index 1fc6f22..ee0358c 100644
 +    out.push_back( cur );
 +    return out;
 +}
-+}
 +
-+
-+void VlcProc::loadResumeTimes()
++/* the [RecentsMRL] list= and times= values in VLC's Qt settings file, which Qt rewrites on every add */
++bool readRecents( std::string &list, std::string &times, std::string &path )
 +{
 +#ifdef _WIN32
-+    // without VLC's Qt module there is no Continue playback setting and no saved times
-+    if( !config_FindConfig( "qt-continue" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
-+        return;
 +    char *dir = config_GetUserDir( VLC_CONFIG_DIR );
 +    if( !dir )
-+        return;
-+    std::string path = std::string( dir ) + "\\vlc-qt-interface.ini";
++        return false;
++    path = std::string( dir ) + "\\vlc-qt-interface.ini";
 +    free( dir );
 +    FILE *file = vlc_fopen( path.c_str(), "rt" );
 +    if( !file )
-+        return;
-+    std::string list, times, section;
++        return false;
++    std::string section;
 +    char line[16384];
 +    while( fgets( line, sizeof( line ), file ) )
 +    {
@@ -1465,12 +1547,72 @@ index 1fc6f22..ee0358c 100644
 +            times = s.substr( 6 );
 +    }
 +    fclose( file );
++    return true;
++#else
++    (void)list; (void)times; (void)path;
++    return false;
++#endif
++}
++}
++
++
++std::vector<std::string> VlcProc::getRecentMedia()
++{
++    // Qt's Media > Open Recent Media (menus.cpp, recents.cpp): only while qt-recentplay is on, newest first,
++    // without what qt-recentplay-filter matches (a case-blind search of the MRL)
++    std::vector<std::string> out;
++    if( !config_FindConfig( "qt-recentplay" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
++        return out;
++    std::string list, times, path;
++    if( !readRecents( list, times, path ) )
++        return out;
++    std::vector<std::string> uris = iniList( list );
++    char *psz = var_InheritString( getIntf(), "qt-recentplay-filter" );
++    std::string filter( psz ? psz : "" );
++    free( psz );
++    std::regex re;
++    bool filtered = false;
++    if( !filter.empty() )
++    {
++        try
++        {
++            re = std::regex( filter, std::regex::ECMAScript | std::regex::icase );
++            filtered = true;
++        }
++        catch( const std::regex_error & )
++        {
++            // an invalid QRegularExpression matches nothing, so Qt drops nothing either
++            msg_Warn( getIntf(), "recent media: can't read the filter %s", filter.c_str() );
++        }
++    }
++    for( size_t i = 0; i < uris.size(); i++ )
++    {
++        bool hidden = false;
++        if( filtered )
++        {
++            try { hidden = std::regex_search( uris[i], re ); }
++            catch( const std::regex_error & ) { }
++        }
++        if( !hidden && !uris[i].empty() )
++            out.push_back( uris[i] );
++    }
++    return out;
++}
++
++
++void VlcProc::loadResumeTimes()
++{
++    // without VLC's Qt module there is no Continue playback setting and no saved times
++    if( !config_FindConfig( "qt-continue" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
++        return;
++    std::string list, times, path;
++    if( !readRecents( list, times, path ) )
++        return;
 +    std::vector<std::string> uris = iniList( list ), ms = iniList( times );
 +    for( size_t i = 0; i < uris.size(); i++ )
 +        m_resumeTimes[uris[i]] = i < ms.size() ? strtoll( ms[i].c_str(), NULL, 10 ) : -1;
 +    msg_Dbg( getIntf(), "continue playback: %u saved times in %s", (unsigned)m_resumeTimes.size(),
 +             path.c_str() );
-+#endif
 +}
 +
 +
@@ -1644,7 +1786,7 @@ index 1fc6f22..ee0358c 100644
      SET_BOOL( m_cVarRecordable, false );
      SET_BOOL( m_cVarRecording, false );
 diff --git a/src/vlcproc.hpp b/src/vlcproc.hpp
-index 76ebe1a..b81cc20 100644
+index 76ebe1a..ab4aaba 100644
 --- a/src/vlcproc.hpp
 +++ b/src/vlcproc.hpp
 @@ -25,7 +25,9 @@
@@ -1665,7 +1807,7 @@ index 76ebe1a..b81cc20 100644
  
  class OSTimer;
  class VarBool;
-@@ -90,6 +93,12 @@ public:
+@@ -90,6 +93,15 @@ public:
  
      /// Getter/Setter for the fullscreen variable
      VarBool &getFullscreenVar() { return *((VarBool*)(m_cVarFullscreen.get())); }
@@ -1675,10 +1817,13 @@ index 76ebe1a..b81cc20 100644
 +    /// Nocturne: the A-B loop button (vlc.abLoop()), as in Qt's advanced controls: the first click marks A,
 +    /// the second marks B and loops between them, the third clears the loop
 +    void abLoopStep();
++    /// Nocturne: Qt's recent media (vlc-qt-interface.ini [RecentsMRL]), newest first, without what
++    /// qt-recentplay-filter matches; empty while Open Recent Media (qt-recentplay) is off
++    std::vector<std::string> getRecentMedia();
      void setFullscreenVar( bool );
  
      /// Indicate whether the embedded video output is currently used
-@@ -165,6 +174,30 @@ private:
+@@ -165,6 +177,30 @@ private:
      /// Vout thread
      vout_thread_t *m_pVout;
  
@@ -2186,14 +2331,18 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..5475991 100644
+index f508b58..e44bf2c 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
-@@ -25,14 +25,165 @@
+@@ -25,14 +25,186 @@
  
  #include "win32_popup.hpp"
  #include "win32_factory.hpp"
++#include "../src/vlcproc.hpp"
++#include "../commands/cmd_add_item.hpp"
++#include <vlc_url.h>
 +#include <math.h>
++#include <wchar.h>
  
  #ifndef TPM_NOANIMATION
  const UINT TPM_NOANIMATION = 0x4000L;
@@ -2209,6 +2358,8 @@ index f508b58..5475991 100644
 +    const COLORREF kTextDisabled = RGB( 138, 138, 138 );
 +    const COLORREF kSeparator = RGB( 58, 58, 58 );
 +    bool s_darkMenus = false;
++    // IDs of the Open Recent Media entries, far above the item positions the other items use as IDs
++    const int kRecentFirstId = 0x7F00;
 +    // DPI of the monitor the open menu is on; menu fonts and padding follow it
 +    UINT s_menuDpi = 96;
 +    intf_thread_t *s_pIntf = NULL;
@@ -2346,17 +2497,32 @@ index f508b58..5475991 100644
 +        FillRect( hdc, &r, brush );
 +        DeleteObject( brush );
 +    }
++
++    // whether the item of this menu with this data opens a submenu
++    bool hasSubmenu( HMENU hMenu, ULONG_PTR data )
++    {
++        int count = hMenu ? GetMenuItemCount( hMenu ) : 0;
++        for( int i = 0; i < count; i++ )
++        {
++            MENUITEMINFOW info;
++            info.cbSize = sizeof( info );
++            info.fMask = MIIM_DATA | MIIM_SUBMENU;
++            if( GetMenuItemInfoW( hMenu, i, TRUE, &info ) && info.dwItemData == data )
++                return info.hSubMenu != NULL;
++        }
++        return false;
++    }
 +}
 +
  
  Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
 -    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow )
 +    : OSPopup( pIntf ), m_hWnd( hAssociatedWindow ), m_dark( false ), m_hBackground( NULL ),
-+      m_measuredDpi( 0 )
++      m_measuredDpi( 0 ), m_hRecent( NULL )
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +193,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +214,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
@@ -2377,7 +2543,7 @@ index f508b58..5475991 100644
  }
  
  
-@@ -49,14 +214,42 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +235,162 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -2390,11 +2556,17 @@ index f508b58..5475991 100644
  {
 +    // the border hook darkens only this menu's windows, and only when this menu is dark
 +    s_darkMenus = m_dark;
++    // before measuring: the new entries get measured at the menu's DPI anyway
++    fillRecentMedia();
 +    if( m_dark )
 +    {
 +        s_menuDpi = dpiAt( xPos, yPos );
 +        if( m_measuredDpi && m_measuredDpi != s_menuDpi )
-+            remeasure();
++        {
++            remeasure( m_hMenu );
++            if( m_hRecent )
++                remeasure( m_hRecent );
++        }
 +        m_measuredDpi = s_menuDpi;
 +    }
      TrackPopupMenuEx( m_hMenu, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_RIGHTBUTTON
@@ -2405,47 +2577,155 @@ index f508b58..5475991 100644
 +}
 +
 +
-+void Win32Popup::remeasure()
++void Win32Popup::remeasure( HMENU hMenu )
 +{
 +    // Windows keeps the item sizes it measured; touching each item makes it measure them again
-+    int count = GetMenuItemCount( m_hMenu );
++    int count = GetMenuItemCount( hMenu );
 +    for( int i = 0; i < count; i++ )
 +    {
 +        MENUITEMINFOW info;
 +        info.cbSize = sizeof( info );
 +        info.fMask = MIIM_FTYPE | MIIM_DATA;
-+        if( GetMenuItemInfoW( m_hMenu, i, TRUE, &info ) )
-+            SetMenuItemInfoW( m_hMenu, i, TRUE, &info );
++        if( GetMenuItemInfoW( hMenu, i, TRUE, &info ) )
++            SetMenuItemInfoW( hMenu, i, TRUE, &info );
 +    }
++}
++
++
++void Win32Popup::setLabel( MENUITEMINFO &rItem, std::list<std::wstring> &rLabels, const wchar_t *pLabel )
++{
++    rItem.fMask |= MIIM_STRING;
++    rItem.dwTypeData = (LPWSTR)pLabel;
++    rItem.cch = wcslen( pLabel );
++    if( m_dark )
++    {
++        // drawn by handleMenuMessage(), which reads the label from the item data
++        rLabels.push_back( std::wstring( pLabel ) );
++        rItem.fMask |= MIIM_FTYPE | MIIM_DATA;
++        rItem.fType = MFT_OWNERDRAW;
++        rItem.dwItemData = (ULONG_PTR)rLabels.back().c_str();
++    }
++}
++
++
++void Win32Popup::addRecentMedia( const std::string &rLabel, int pos )
++{
++    // like Qt, no entry at all while Open Recent Media is off (Preferences, Interface, Privacy)
++    if( !config_FindConfig( "qt-recentplay" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
++    {
++        msg_Dbg( getIntf(), "recent media: off" );
++        return;
++    }
++    m_hRecent = CreatePopupMenu();
++    if( !m_hRecent )
++        return;
++    if( m_dark )
++    {
++        MENUINFO menuInfo;
++        menuInfo.cbSize = sizeof( MENUINFO );
++        menuInfo.fMask = MIM_BACKGROUND;
++        menuInfo.hbrBack = m_hBackground;
++        SetMenuInfo( m_hRecent, &menuInfo );
++    }
++    wchar_t *label = ToT( rLabel.c_str() );
++    if( !label )
++        return;
++    MENUITEMINFO menuItem;
++    menuItem.cbSize = sizeof( MENUITEMINFO );
++    menuItem.fMask = MIIM_ID | MIIM_SUBMENU;
++    menuItem.wID = pos;
++    menuItem.hSubMenu = m_hRecent;
++    setLabel( menuItem, m_labels, label );
++    InsertMenuItem( m_hMenu, findInsertionPoint( pos ), TRUE, &menuItem );
++    free( label );
++}
++
++
++void Win32Popup::fillRecentMedia()
++{
++    if( !m_hRecent )
++        return;
++    while( GetMenuItemCount( m_hRecent ) > 0 )
++        DeleteMenu( m_hRecent, 0, MF_BYPOSITION );
++    m_recentLabels.clear();
++    m_recentMrls = VlcProc::instance( getIntf() )->getRecentMedia();
++    // Qt lists the first ten (VLCMenuBar::updateRecents)
++    if( m_recentMrls.size() > 10 )
++        m_recentMrls.resize( 10 );
++    for( size_t i = 0; i < m_recentMrls.size(); i++ )
++    {
++        // Qt's label: "&1: " and the decoded MRL without file:///, ampersands doubled, long ones cut
++        // from the left so the file name shows
++        char *psz = vlc_uri_decode_duplicate( m_recentMrls[i].c_str() );
++        std::string text( psz ? psz : m_recentMrls[i].c_str() );
++        free( psz );
++        if( text.compare( 0, 8, "file:///" ) == 0 )
++            text.erase( 0, 8 );
++        wchar_t *wide = ToT( text.c_str() );
++        if( !wide )
++            continue;
++        std::wstring shown( wide );
++        free( wide );
++        if( shown.size() > 60 )
++            shown = std::wstring( 1, (wchar_t)0x2026 ) + shown.substr( shown.size() - 59 );
++        std::wstring escaped;
++        for( size_t c = 0; c < shown.size(); c++ )
++        {
++            escaped += shown[c];
++            if( shown[c] == L'&' )
++                escaped += L'&';
++        }
++        wchar_t number[8];
++        swprintf( number, 8, i < 9 ? L"&%u: " : L"%u: ", (unsigned)( i + 1 ) );
++        std::wstring label = std::wstring( number ) + escaped;
++        MENUITEMINFO menuItem;
++        menuItem.cbSize = sizeof( MENUITEMINFO );
++        menuItem.fMask = MIIM_ID;
++        menuItem.wID = kRecentFirstId + i;
++        setLabel( menuItem, m_recentLabels, label.c_str() );
++        InsertMenuItem( m_hRecent, i, TRUE, &menuItem );
++    }
++    // Qt grays the submenu when the list is empty
++    int count = GetMenuItemCount( m_hMenu );
++    for( int i = 0; i < count; i++ )
++        if( GetSubMenu( m_hMenu, i ) == m_hRecent )
++            EnableMenuItem( m_hMenu, i, MF_BYPOSITION | ( m_recentMrls.empty() ? MF_GRAYED : MF_ENABLED ) );
++    msg_Dbg( getIntf(), "recent media: %u entries", (unsigned)m_recentMrls.size() );
++}
++
++
++bool Win32Popup::runExtraItem( int id )
++{
++    if( !m_hRecent || id < kRecentFirstId || id >= kRecentFirstId + (int)m_recentMrls.size() )
++        return false;
++    // Qt's RecentsMRL::playMRL: add it to the playlist and play it; Qt moves it to the top when it starts
++    const std::string &mrl = m_recentMrls[id - kRecentFirstId];
++    msg_Dbg( getIntf(), "recent media: playing %s", mrl.c_str() );
++    CmdAddItem( getIntf(), mrl, true ).execute();
++    return true;
  }
  
  
-@@ -74,10 +267,22 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +406,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+     menuItem.cbSize = sizeof( MENUITEMINFO );
+ //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
-     menuItem.fMask = MIIM_ID | MIIM_STRING;
+-    menuItem.fMask = MIIM_ID | MIIM_STRING;
++    menuItem.fMask = MIIM_ID;
      menuItem.wID = pos;
 -    menuItem.dwTypeData = ToT(rLabel.c_str());
 -    menuItem.cch = rLabel.size();
 +    wchar_t *label = ToT(rLabel.c_str());
 +    if( !label )
 +        return;
-+    menuItem.dwTypeData = label;
-+    menuItem.cch = wcslen( label );
-+    if( m_dark )
-+    {
-+        // drawn by handleMenuMessage(), which reads the label from the item data
-+        m_labels.push_back( std::wstring( label ) );
-+        menuItem.fMask |= MIIM_FTYPE | MIIM_DATA;
-+        menuItem.fType = MFT_OWNERDRAW;
-+        menuItem.dwItemData = (ULONG_PTR)m_labels.back().c_str();
-+    }
++    setLabel( menuItem, m_labels, label );
  
      InsertMenuItem( m_hMenu, findInsertionPoint( pos ), TRUE, &menuItem );
 +    free( label );
  }
  
  
-@@ -87,11 +292,101 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +424,132 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
@@ -2531,6 +2811,23 @@ index f508b58..5475991 100644
 +                format |= DT_HIDEPREFIX;
 +            DrawTextW( hdc, label, -1, &text, format );
 +            SelectObject( hdc, oldFont );
++            // Nocturne: a submenu's arrow (Open Recent Media) in the text color; clipping the item
++            // afterwards keeps Windows from drawing its own dark-on-dark arrow over it
++            if( hasSubmenu( (HMENU)pDraw->hwndItem, pDraw->itemData ) )
++            {
++                COLORREF color = disabled ? kTextDisabled : selected ? textOn( accentColor() ) : kText;
++                int cy = ( r.top + r.bottom ) / 2, x = r.right - scaled( 14 ), h = scaled( 4 );
++                POINT arrow[3] = { { x, cy - h }, { x + h, cy }, { x, cy + h } };
++                HBRUSH brush = CreateSolidBrush( color );
++                HPEN pen = CreatePen( PS_SOLID, 1, color );
++                HGDIOBJ oldBrush = SelectObject( hdc, brush ), oldPen = SelectObject( hdc, pen );
++                Polygon( hdc, arrow, 3 );
++                SelectObject( hdc, oldBrush );
++                SelectObject( hdc, oldPen );
++                DeleteObject( brush );
++                DeleteObject( pen );
++                ExcludeClipRect( hdc, r.left, r.top, r.right, r.bottom );
++            }
 +        }
 +        *pResult = TRUE;
 +        return true;
@@ -2547,23 +2844,46 @@ index f508b58..5475991 100644
  unsigned int Win32Popup::findInsertionPoint( unsigned int pos ) const
  {
      // For this simple algorithm, we rely on the fact that in the final state
+     // of the menu, the ID of each item is equal to its position in the menu
+     int i = 0;
+-    while( i < GetMenuItemCount( m_hMenu ) &&
+-           GetMenuItemID( m_hMenu, i ) < pos )
++    while( i < GetMenuItemCount( m_hMenu ) )
+     {
++        // Nocturne: the item's own ID; GetMenuItemID() gives -1 for a submenu (Open Recent Media),
++        // which put every later item before it
++        MENUITEMINFOW info;
++        info.cbSize = sizeof( info );
++        info.fMask = MIIM_ID;
++        if( !GetMenuItemInfoW( m_hMenu, i, TRUE, &info ) || info.wID >= pos )
++            break;
+         i++;
+     }
+     return i;
 diff --git a/win32/win32_popup.hpp b/win32/win32_popup.hpp
-index d79eb9b..01548b9 100644
+index d79eb9b..0d7449a 100644
 --- a/win32/win32_popup.hpp
 +++ b/win32/win32_popup.hpp
-@@ -26,6 +26,8 @@
+@@ -26,6 +26,9 @@
  
  #include "../src/os_popup.hpp"
  #include <windows.h>
 +#include <list>
 +#include <string>
++#include <vector>
  
  
  /// Win32 implementation of OSPopup
-@@ -51,11 +53,27 @@ public:
+@@ -51,11 +54,43 @@ public:
      /// Return the position of the item identified by the given id
      virtual int getPosFromId( int id ) const { return id; }
  
++    /// Nocturne: Open Recent Media, a submenu rebuilt from VLC's recent list each time the menu opens
++    virtual void addRecentMedia( const std::string &rLabel, int pos );
++
++    /// Nocturne: play the recent media entry with this id
++    virtual bool runExtraItem( int id );
++
 +    /// Draw dark popup menus: handles WM_MEASUREITEM, WM_DRAWITEM and WM_ENTERIDLE for the
 +    /// window that owns the menus, returning true when the message was handled
 +    static bool handleMenuMessage( HWND hwnd, UINT uMsg, WPARAM wParam,
@@ -2582,9 +2902,19 @@ index d79eb9b..01548b9 100644
 +    std::list<std::wstring> m_labels;
 +    /// DPI the items were last measured at
 +    UINT m_measuredDpi;
++    /// Nocturne: the Open Recent Media submenu (NULL without one), its entries' labels and MRLs
++    HMENU m_hRecent;
++    std::list<std::wstring> m_recentLabels;
++    std::vector<std::string> m_recentMrls;
 +
 +    /// Make Windows measure the items again (the menu opened on a monitor with another DPI)
-+    void remeasure();
++    void remeasure( HMENU hMenu );
++
++    /// Nocturne: rebuild the Open Recent Media submenu, grayed when the list is empty
++    void fillRecentMedia();
++
++    /// Nocturne: a menu item with this label, owner drawn when the menu is dark
++    void setLabel( MENUITEMINFO &rItem, std::list<std::wstring> &rLabels, const wchar_t *pLabel );
  
      /**
       * Find the item before which to insert another item so that the

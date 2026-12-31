@@ -47,6 +47,34 @@ def test_chapter_buttons_only_for_inputs_with_chapters():
             assert b.get("action") == action and b.get("visible") == "dvd.isActive"
 
 
+def test_engine_menus_open_over_stock_ones_that_hold_only_stock_actions():
+    root = ET.fromstring(build(1.25)["theme.xml"])
+    menus = {e.get("id"): [i.get("action") for i in e] for e in root.iter("PopupMenu")}
+    # actions VLC's own skin engine drops (it then stops running every item after the dropped one)
+    engine_only = {"dialogs.capture()", "vlc.recentMedia()", "dialogs.extended()", "dialogs.bookmarks()"}
+    for stock in ("menu_media", "menu_tools"):
+        assert not engine_only & set(menus[stock]), stock
+        assert menus[stock][-1] is not None, f"{stock} ends with a divider"
+    media = menus["menu_media_engine"]
+    # Qt's order (menus.cpp FileMenu): network, capture, recent, then the first divider; Quit last
+    net = media.index("dialogs.net()")
+    assert media[net + 1:net + 4] == ["dialogs.capture()", "vlc.recentMedia()", None]
+    assert media[-1] == "vlc.quit()"
+    assert {"dialogs.extended()", "dialogs.bookmarks()"} <= set(menus["menu_tools_engine"])
+    for layout in root.iter("Layout"):
+        buttons = [b for b in layout.iter("Button")]
+        ids = [b.get("id") for b in buttons]
+        lid = layout.get("id")
+        if f"{lid}_menu_media" not in ids:
+            continue
+        for name in (n.lower() for n in Build.ENGINE_MENUS):
+            stock, engine = ids.index(f"{lid}_menu_{name}"), ids.index(f"{lid}_menu_{name}_engine")
+            assert engine > stock, (lid, name)  # later is on top
+            assert buttons[engine].get("action") == f"engine.popup(menu_{name}_engine)"
+            for attr in ("x", "y", "up", "lefttop"):
+                assert buttons[engine].get(attr) == buttons[stock].get(attr), (lid, name, attr)
+
+
 def test_speed_readout_lets_clicks_through_to_normal_speed():
     root = ET.fromstring(build(1.0)["theme.xml"])
     buttons = {e.get("id"): e for e in root.iter("Button")}
