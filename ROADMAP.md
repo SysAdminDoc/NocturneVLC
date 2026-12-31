@@ -18,20 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P2: Tell people on VLC older than 3.0.24 to update
-  Why: VLC 3.0.23 and earlier carry the skin archive path traversal and heap overflow that 3.0.24 fixed, and 32-bit or hand installs run that stock skins2. Setup only checks that the version starts with "3.".
-  Evidence: VideoLAN SB-VLC-3024 ("Affected versions : VLC media player 3.0.23 and earlier"); `installer/Nocturne.iss:243`, where the version is only read for 64-bit VLC (the 32-bit branch at 238 returns first).
-  Touches: `installer/Nocturne.iss` (read `GetVersionNumbersString` and compare it with 3.0.24.0 on its own, apart from `DetectEngine`, so 32-bit VLC gets the warning too; add a line to the last page and the log), the Install line in README.
-  Acceptance: pointed at a 64-bit and a 32-bit VLC 3.0.23 `vlc.exe`, Setup's last page says to update VLC and links videolan.org. With 3.0.24 it says nothing, and silent installs only log it.
-  Complexity: S
-
-- [ ] P2: Leave VLC 4 on its own interface
-  Why: Setup leaves the engine out for VLC 4 but still writes `intf=skins2,any` and the skin, and VLC 4 nightlies never finish unpacking Nocturne's skin, so VLC opens no window at all. A VLC 3 install with Nocturne that updates to 4 lands in the same place, and VLC's 4.0 milestone is due 2027-01-31.
-  Evidence: `installer/Nocturne.iss:243-246` (`DetectEngine` logs "is not VLC 3, so the Nocturne engine is left out") while the vlcrc edit at 705 (`SetKeyLine(Text, 'intf', IntfLine)`) runs either way; README.md:57; the VLC 4 unpacking item in Roadmap_Blocked.md; the GitLab 4.0 milestone.
-  Touches: `installer/Nocturne.iss` (with VLC 4 found, copy the skin but leave `intf` and `skins2-last` alone, and say why on the last page and in the log), README (Install keeps one line on VLC 4; Troubleshooting says that if VLC stops opening after an update to VLC 4, uninstalling Nocturne from Settings > Apps puts VLC's own interface back).
-  Acceptance: pointed at a VLC 4 nightly `vlc.exe`, Setup copies the skin, leaves vlcrc's `intf` as it was and says VLC 4 can't run the skin yet. With 3.0.24 nothing changes. A VLC 4 nightly started once over a 3.0.24 vlcrc holding Nocturne's lines shows whether it reads them, and the Troubleshooting line follows what it does. Uninstalling still restores the previous `intf` when it holds Nocturne's value.
-  Complexity: S
-
 - [ ] P2: A-B loop in Advanced Controls
   Why: VLC's standard advanced row is record, snapshot, A-B loop and frame by frame. Nocturne's has three of the four, and MPC-BE has had A-B repeat since 2021.
   Evidence: `modules/gui/qt/components/controller.hpp:39` (`ADV_TB_DEFAULT "12;11;13;14"`) and `InputManager::setAtoB` in `modules/gui/qt/input_manager.cpp`; the MPC-BE changelog ("Added "Repeat A-B" functionality.").

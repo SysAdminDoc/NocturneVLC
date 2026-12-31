@@ -44,7 +44,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 
 ## Install
 
-You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.4-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display (one size down if that one wouldn't fit the screen), so in most cases you just click Next, pick the colors and click Install. The next time VLC starts, it's in Nocturne.
+You need VLC 3.0 for Windows, and 3.0.24 or newer if you can, since older versions have skin file bugs that 3.0.24 fixed. Setup's last page tells you if yours is older. Download `NocturneVLC-0.0.4-Setup.exe` from the [latest release](https://github.com/SysAdminDoc/NocturneVLC/releases/latest), close VLC and run it. It doesn't need admin rights. Setup marks the skin size that fits your display (one size down if that one wouldn't fit the screen), so in most cases you just click Next, pick the colors and click Install. The next time VLC starts, it's in Nocturne.
 
 The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
 
@@ -54,7 +54,7 @@ Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin en
 
 With the dark and true-black colors it turns on VLC's own dark mode as well (Fusion style with VLC's dark palette), so the menus VLC draws and its dialogs go dark. Light leaves dark mode off, and turns it back off if an earlier Nocturne install turned it on. The engine draws the skin's Media, Tools and View menus to match. Windows' own file dialogs follow the Windows app mode (Settings > Personalization > Colors), so they're dark only when that's set to Dark. With a Windows contrast theme on, the skin's menus switch to the theme's colors, but the window itself stays dark, so VLC's Native style (Tools > Preferences) is the better fit there.
 
-VLC 4 can't run the skin yet. In its nightly builds (checked December 30, 2026) the skin engine fails to unpack skin files with folders, VLC's own default skin included, and never finishes unpacking ones without folders, Nocturne's included. Unpacked by hand and opened as `theme.xml`, Nocturne draws and its controls work, but the video plays in a window of its own.
+VLC 4 isn't ready for the skin yet. Its test builds (checked December 31, 2026) draw Nocturne but play the video in a window of its own, so with VLC 4 Setup copies the skin and leaves VLC on its own interface.
 
 To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. The light ones are named `Nocturne-Light-125.vlt` and so on, and the true-black ones `Nocturne-Black-125.vlt`. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
@@ -65,6 +65,8 @@ Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the eng
 ## Troubleshooting
 
 If maximize still covers the taskbar or Tools has no Effects and Filters, the engine isn't loaded. Open Tools > Messages, set the verbosity to 2 and look for lines that start with `nocturne`. No such lines usually means VLC was started by a program that was already running when Setup finished (a file manager, a launcher, a terminal). Windows only hands the engine's `VLC_PLUGIN_PATH` setting to programs started after Setup, so restart that program, or sign out and back in. The engine is 64-bit only, so 32-bit VLC always runs the skin on VLC's own engine.
+
+VLC 4 reads the skin settings VLC 3 left behind, so after an update to VLC 4 it opens in Nocturne with the video in a separate window (or, in some of its test builds, doesn't open at all). Run Setup again or uninstall Nocturne in Settings > Apps, and either one puts VLC's own interface back.
 
 Each skin file is drawn for one display scale. The engine picks the size for the monitor you drag VLC to. If the skin looks the wrong size after you change Settings > System > Display > Scale, run Setup again and it marks the size for the new scale.
 

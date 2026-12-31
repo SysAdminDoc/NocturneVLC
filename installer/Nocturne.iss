@@ -140,6 +140,8 @@ var
   Colors: String;
   ColorsPage: TInputOptionWizardPage;
   EngineOn: Boolean;
+  VlcVersion: String;
+  UpdateLink: TNewStaticText;
 
 function GetDpiForSystem: Cardinal;
   external 'GetDpiForSystem@user32.dll stdcall delayload';
@@ -245,6 +247,52 @@ begin
     Log('VLC ' + Version + ' is not VLC 3, so the Nocturne engine is left out');
     Result := False;
   end;
+end;
+
+{ the found VLC's major version, 0 when there's none or it has no version }
+function VlcMajor: Integer;
+begin
+  Result := StrToIntDef(Copy(VlcVersion, 1, Pos('.', VlcVersion) - 1), 0);
+end;
+
+{ the found VLC's version the way VideoLAN writes it: 3.0.23, not 3.0.23.0 }
+function VlcShown: String;
+var
+  I, Dots: Integer;
+begin
+  Result := VlcVersion;
+  Dots := 0;
+  for I := 1 to Length(Result) do
+    if Result[I] = '.' then
+      Dots := Dots + 1;
+  if (Dots = 3) and (Copy(Result, Length(Result) - 1, 2) = '.0') then
+    SetLength(Result, Length(Result) - 2);
+end;
+
+{ VLC 3.0.23 and earlier have the skin archive path traversal and heap overflow VideoLAN fixed in 3.0.24
+  (SB-VLC-3024). A 32-bit VLC runs its own skin engine for this skin (the Nocturne engine is 64-bit only),
+  and the rest of an old VLC carries the other fixes it missed, so everyone on one is told to update. }
+function VlcTooOld: Boolean;
+var
+  Found, Fixed: Int64;
+begin
+  Result := (VlcMajor > 0) and (VlcMajor < 4) and StrToVersion(VlcVersion, Found) and
+    StrToVersion('3.0.24.0', Fixed) and (ComparePackedVersion(Found, Fixed) < 0);
+end;
+
+{ VLC 4's skin engine draws the skin but plays video in a separate window (nightly f39ad75c, 2026-12-31;
+  the 2026-12-30 nightly never finished unpacking it), and the engine is a VLC 3 plugin, so VLC 4 keeps its
+  own interface }
+function VlcTooNew: Boolean;
+begin
+  Result := VlcMajor >= 4;
+end;
+
+procedure OpenVideoLan(Sender: TObject);
+var
+  Code: Integer;
+begin
+  ShellExec('open', 'https://www.videolan.org/vlc/', '', '', SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function SamePath(const A, B: String): Boolean;
@@ -804,12 +852,14 @@ begin
   StringChangeEx(VlcDir, '/', '\', True);
   VlcDir := RemoveBackslashUnlessRoot(VlcDir);
   VlcExePath := FindVlcExe;
+  if (VlcExePath = '') or not GetVersionNumbersString(VlcExePath, VlcVersion) then
+    VlcVersion := '';
   EngineOn := DetectEngine;
   Size := SizeFromCommandLine;
   if Size = 0 then
     Size := DetectSize;
   Colors := StartColors;
-  Log('VLC settings folder: ' + VlcDir + '; VLC: ' + VlcExePath + '; colors: ' + Colors);
+  Log('VLC settings folder: ' + VlcDir + '; VLC: ' + VlcExePath + ' ' + VlcVersion + '; colors: ' + Colors);
   Result := True;
 end;
 
@@ -841,9 +891,45 @@ begin
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
+var
+  Bottom: Integer;
 begin
   if CurPageID = ColorsPage.ID then
     WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+  if (CurPageID = wpFinished) and (VlcTooNew or VlcTooOld) then
+  begin
+    if VlcTooNew then
+    begin
+      WizardForm.FinishedHeadingLabel.Caption := 'Nocturne is installed';
+      WizardForm.FinishedLabel.Caption := 'The skin is installed, but VLC ' + VlcShown + ' isn''t ready for it ' +
+        'yet. VLC 4''s skin engine plays video in a window of its own, so VLC keeps its own interface for now.' + #13#10#13#10 +
+        'To remove the skin, uninstall Nocturne for VLC from Settings > Apps.' + #13#10#13#10 +
+        SetupMessage(msgClickFinish);
+    end
+    else
+      { the videolan.org link goes right under this, so the page leaves out "Click Finish to exit Setup." }
+      WizardForm.FinishedLabel.Caption := SetupMessage(msgFinishedLabel) + #13#10#13#10 + 'VLC ' + VlcShown +
+        ' has skin file bugs that VLC 3.0.24 fixed, so please update VLC.';
+    { the new text has its own height, so the controls under it move to match }
+    WizardForm.FinishedLabel.AdjustHeight;
+    Bottom := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height;
+    if VlcTooOld then
+    begin
+      if UpdateLink = nil then
+      begin
+        UpdateLink := TNewStaticText.Create(WizardForm);
+        UpdateLink.Parent := WizardForm.FinishedPage;
+        UpdateLink.Caption := 'Get the latest VLC at videolan.org';
+        UpdateLink.Cursor := crHand;
+        UpdateLink.Font.Style := [fsUnderline];
+        UpdateLink.OnClick := @OpenVideoLan;
+        UpdateLink.Left := WizardForm.FinishedLabel.Left;
+      end;
+      UpdateLink.Top := Bottom + ScaleY(12);
+      Bottom := UpdateLink.Top + UpdateLink.Height;
+    end;
+    WizardForm.RunList.Top := Bottom + ScaleY(16);
+  end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -893,10 +979,25 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  OldDir: String;
 begin
   if CurStep = ssPostInstall then
   begin
-    ApplySkin;
+    if VlcTooOld then
+      Log('VLC ' + VlcShown + ' is older than 3.0.24, which fixed skin file bugs (VideoLAN SB-VLC-3024); ' +
+        'update VLC from https://www.videolan.org/vlc/');
+    if VlcTooNew then
+    begin
+      Log('VLC ' + VlcShown + ' isn''t ready for the skin yet (its skin engine plays video in a separate ' +
+        'window), so VLC keeps its own interface; the skin is in ' + SkinPath);
+      { an earlier install for VLC 3 may have set the skin in this folder; put VLC's own interface back so
+        VLC 4 opens. Nocturne set up in another folder (a VLC 3 next to this VLC 4) stays as it is. }
+      if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and (CompareText(OldDir, VlcDir) = 0) then
+        RestoreSkin;
+    end
+    else
+      ApplySkin;
     if EngineOn then
     begin
       AddPluginPath;
