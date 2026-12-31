@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P1: Bring the light colors up to WCAG contrast
-  Why: in the light set the playing playlist row is 2.66:1 against the list and 2.22:1 when it's also selected (text needs 4.5:1), the seek and volume track is 1.75:1, lit loop and shuffle icons are 2.90:1 and the EQ switch's off track is 1.68:1 (graphics need 3:1). The sidebar headers come in at 4.43:1 and "Nothing playing" at 4.09:1. Dark and true black pass every one of these.
-  Evidence: ratios computed from `LIGHT` in `nocturne/palette.py` for the pairs `nocturne/theme.py` draws (playcolor and selcolor at line 463, tracks at 498, 572 and 584, the EQ switch at 872, the sidebar header at 406, the idle text at 484). skins2 draws a playing row's text in the play color whether or not the row is selected, on the selection color when it is (`controls/ctrl_tree.cpp:621` and 638 on 3.0.x). WCAG 2.2 SC 1.4.3 and 1.4.11.
-  Touches: `nocturne/palette.py` (`LIGHT` values for `ACCENT`, `ACCENT_HOVER`, `SELECTION`, `TRACK`, `TRACK_HOVER`, `TEXT_3`), `nocturne/theme.py` if the playing row needs its own light color, `tests/test_build.py` (one contrast test over these pairs, the playing row on both the list and the selection color, and the Continue playback label, which is `ACCENT` text on `MENU_BG` at 2.95:1 and on `TITLE_BG` at 2.80:1 in light, for all three color sets, lit icons on their hover and pressed backgrounds included).
-  Acceptance: the test passes for dark, light and black at 4.5:1 for text and 3:1 for tracks and icons, the dark `theme.xml` stays byte-identical, and a light capture shows the playing row (selected and not), the Continue playback label and the empty track clearly.
-  Complexity: S
-
 - [ ] P2: Refuse skin files whose DOCTYPE points anywhere but skin.dtd
   Why: skins2 reads `theme.xml` with its DTD turned on, so a crafted skin can name a local file as its DTD or an entity and pull local text into the parsed theme. VideoLAN's fix lives in VLC 4's xml module and needs libxml2 2.14, so VLC 3 users won't get it, and the engine is the skins2 they run for every skin.
   Evidence: VLC merge request !10966 (opened 2026-12-14, still open); `modules/gui/skins2/parser/xmlparser.cpp:62` calls `xml_ReaderUseDTD`, and `LoadCatalog` (line 111) maps only the public id `-//VideoLAN//DTD VLC Skins V2.0//EN` to VLC's own `skin.dtd`, so a DOCTYPE with just `SYSTEM "skin.dtd"` skips the catalog. VLC's own default skin uses `<!DOCTYPE Theme PUBLIC "-//VideoLAN//DTD VLC Skins V2.0//EN" "skin.dtd">`.

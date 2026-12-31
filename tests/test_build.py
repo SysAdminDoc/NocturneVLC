@@ -129,6 +129,45 @@ def test_light_and_true_black_recolor_the_skin_and_leave_dark_alone():
     assert build(1.0)["theme.xml"] == dark  # the palette is back to dark after the other builds
 
 
+def _contrast(a, b):
+    def lum(color):
+        c = [v / 255 for v in rgba(color)[:3]]
+        c = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# (foreground, background) pairs theme.py draws, with WCAG 2.2's minimum: 4.5 for text (1.4.3), 3 for tracks,
+# icons and switch parts (1.4.11)
+DRAWN_PAIRS = [
+    ("ACCENT_HOVER", "LIST_BG", 4.5),  # the playing playlist row
+    ("ACCENT_HOVER", "SELECTION", 4.5),  # the playing row while it's also selected (ctrl_tree.cpp keeps playcolor)
+    ("ACCENT", "MENU_BG", 4.5),  # Continue playback in the menu bar
+    ("ACCENT", "TITLE_BG", 4.5),  # Continue playback in the minimal view's title bar
+    ("TEXT_3", "SIDEBAR_BG", 4.5),  # sidebar headings
+    ("TEXT_3", "STAGE_BG", 4.5),  # "Nothing playing"
+    ("TRACK", "CONTROLS_BG", 3),  # the empty seek and volume track
+    ("TRACK", "TITLE_BG", 3),  # the EQ switch when it's off
+    ("TRACK_HOVER", "TITLE_BG", 3),
+    ("ACCENT", "CONTROLS_BG", 3),  # lit loop, shuffle, mute and record icons, the filled track
+    ("ACCENT_HOVER", "HOVER", 3),  # a lit icon under the pointer
+    ("ACCENT_HOVER", "PRESS", 3),  # and pressed
+    ("ACCENT", "SELECTION", 3),  # the sidebar's Playlist icon and bar
+    ("ON_ACCENT", "ACCENT", 3),  # the play button's glyph
+    ("ON_ACCENT", "ACCENT_HOVER", 3),
+    ("ON_ACCENT", "ACCENT_PRESS", 3),
+]
+
+
+@pytest.mark.parametrize("variant", sorted(C.VARIANTS))
+def test_colors_meet_wcag_contrast(variant):
+    colors = C.VARIANTS[variant]
+    low = [(fg, bg, round(_contrast(colors[fg], colors[bg]), 2)) for fg, bg, need in DRAWN_PAIRS
+           if _contrast(colors[fg], colors[bg]) < need]
+    assert not low
+
+
 def test_minimal_view_is_the_two_bars_at_a_fixed_height_and_opens_from_the_view_menu():
     b = Build(1.25)
     root = ET.fromstring(b.theme_xml())

@@ -42,7 +42,8 @@ CONE_STRIPE = "#F4F4F6"
 
 DARK = {k: v for k, v in dict(globals()).items() if k.isupper()}
 
-# Windows 11's light surfaces with the same orange, darkened where it sits behind text or a white glyph
+# Windows 11's light surfaces. The orange, the dim text and the tracks are darkened until they meet WCAG
+# contrast on the surfaces they're drawn on (4.5:1 as text, 3:1 as a graphic; test_colors_meet_wcag_contrast)
 LIGHT = {
     **DARK,
     "TITLE_BG": "#EEEEF1",
@@ -58,16 +59,16 @@ LIGHT = {
     "PRESS": "#D6D6DC",
     "SELECTION": "#FBE2C8",
     "GRIP": "#C9C9CF",
-    "ACCENT": "#E07000",
-    "ACCENT_HOVER": "#EE7D0A",
-    "ACCENT_PRESS": "#C76300",
+    "ACCENT": "#A85400",
+    "ACCENT_HOVER": "#9E5307",
+    "ACCENT_PRESS": "#8C4600",
     "ON_ACCENT": "#FFFFFF",
     "TEXT": "#1C1C21",
     "TEXT_2": "#46464E",
-    "TEXT_3": "#6E6E78",
+    "TEXT_3": "#666670",
     "TEXT_STRONG": "#0E0E11",
-    "TRACK": "#B9B9C0",
-    "TRACK_HOVER": "#A0A0A8",
+    "TRACK": "#878793",
+    "TRACK_HOVER": "#74747C",
 }
 
 # the dark variant with every surface pure black, for OLED screens
