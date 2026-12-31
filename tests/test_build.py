@@ -4,7 +4,9 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
+from nocturne import SCALES
 from nocturne import palette as C
+from nocturne.palette import VARIANTS
 from nocturne.package import write_vlt
 from nocturne.raster import rgba
 from nocturne.theme import Build, build
@@ -13,9 +15,10 @@ BITMAP_ATTRS = {"image", "up", "down", "over", "up1", "up2", "down1", "down2", "
                 "bgimage", "itemimage", "openimage", "closedimage"}
 
 
-@pytest.mark.parametrize("scale", [1.0, 1.25, 2.0])
-def test_every_reference_resolves(scale):
-    files = build(scale)
+@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("scale", SCALES)
+def test_every_reference_resolves(scale, variant):
+    files = build(scale, variant)
     root = ET.fromstring(files["theme.xml"])
     bitmaps = {e.get("id") for e in root.iter() if e.tag in ("Bitmap", "SubBitmap")}
     fonts = {e.get("id") for e in root.iter("Font")}

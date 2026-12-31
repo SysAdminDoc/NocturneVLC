@@ -46,12 +46,12 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: Subtitle opens a dark menu with Add Subtitle File, Disable and one entry per track with the active one checked. An added .srt shows at once, picking a track switches to it, the track entries are grayed with nothing playing, and stock skins2 still opens VLC's full menu from the same button.
   Complexity: M
 
-- [ ] P2: Skin builds for 225%, 250% and 300% display scaling
-  Why: Windows offers 225, 250 and 300 percent, but Setup and the engine stop at 200, so a 250% screen gets a window drawn at 80% of its size. Zoom Player only sells its 4K skins with its lifetime license.
-  Evidence: Microsoft Learn `DEVICE_SCALE_FACTOR` (`SCALE_225_PERCENT`, `SCALE_250_PERCENT`, `SCALE_300_PERCENT`) and the XAML scaling plateaus page; `matchMonitorScale` in `engine/nocturne-engine.patch` (`want > 200 ? 200`); `installer/Nocturne.iss:327-374`; the Zoom Player shop page.
-  Touches: `nocturne/__init__.py` (SCALES), `installer/Nocturne.iss` (Files entries; `DetectSize` and `NextButtonClick` both count in steps of 25 from 100, which a list that jumps from 250 to 300 breaks, so the pick, the fit fallback, the size page and `/SIZE=` all use one list of sizes), `engine/nocturne-engine.patch` (`matchMonitorScale`: the same list), `tests/test_build.py` (`test_every_reference_resolves` covers only 1.0, 1.25 and 2.0 in dark today), README. `tools/release.py` already follows `SCALES`.
-  Acceptance: `python -m nocturne build` writes the 225, 250 and 300 builds in all three colors and `test_every_reference_resolves` runs over every scale and color. Setup's pick and `matchMonitorScale` map 216, 240 and 288 dpi to 225, 250 and 300, a 288 dpi screen whose work area can't fit 300 gets 250 (never a 275 that doesn't exist), the last choice on the size page is 300, and `/SIZE=275` is refused. The CHANGELOG says how much bigger Setup got.
-  Complexity: M
+- [ ] P2: Engine monitor switch for 225%, 250% and 300%
+  Why: the skin and Setup have the 225, 250 and 300 builds, but the engine's monitor switch still stops at 200, so dragging VLC to a 250% monitor loads the 200% build.
+  Evidence: `matchMonitorScale` in `engine/nocturne-engine.patch` (`want > 200 ? 200`); Setup's `ScaleAt` list in `installer/Nocturne.iss`.
+  Touches: `engine/nocturne-engine.patch` (`matchMonitorScale` picks the nearest of 100, 125, 150, 175, 200, 225, 250 and 300, the same list as Setup's `ScaleAt`), engine/README.
+  Acceptance: `matchMonitorScale` maps 216, 240 and 288 dpi to 225, 250 and 300 and never asks for a 275 build; the engine builds and a drag between this PC's monitors still switches sizes.
+  Complexity: S
 
 - [ ] P3: Media > Open Capture Device
   Why: VLC's standard Media menu has it for webcams, capture cards and the desktop, and Qt's dialogs provider still answers that request under a skin.

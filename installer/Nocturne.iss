@@ -4,7 +4,7 @@
 ; the engine and the wizard art first and passes AppVersion, Dist, Art and Engine here.
 ;
 ; Command line (besides Inno's own /SILENT, /VERYSILENT, /LOG=...):
-;   /SIZE=125        skin size in percent (100, 125, 150, 175 or 200); default: this display's scale
+;   /SIZE=125        skin size in percent (100, 125, 150, 175, 200, 225, 250 or 300); default: this display's scale
 ;   /COLORS=light    dark, light or black (true black); default: the last install's, else dark
 ;   /VLCDIR=<folder> VLC's settings folder; default: %APPDATA%\vlc (a portable VLC keeps its own)
 
@@ -78,16 +78,25 @@ Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestNam
 Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
 Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
 Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-225.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-225.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-250.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-250.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-300.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-300.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
 Source: "{#Dist}\Nocturne-Light-100.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-100.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
 Source: "{#Dist}\Nocturne-Light-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-125.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
 Source: "{#Dist}\Nocturne-Light-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
 Source: "{#Dist}\Nocturne-Light-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
 Source: "{#Dist}\Nocturne-Light-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-225.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-225.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-250.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-250.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-300.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-300.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
 Source: "{#Dist}\Nocturne-Black-100.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-100.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "{#Dist}\Nocturne-Black-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-125.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "{#Dist}\Nocturne-Black-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "{#Dist}\Nocturne-Black-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "{#Dist}\Nocturne-Black-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-225.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-225.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-250.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-250.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-300.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-300.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
@@ -372,7 +381,38 @@ begin
   if Result < 0 then Result := -Result;
 end;
 
-{ The skin is drawn for 100% to 200% in steps of 25; pick the one nearest the display's scale. }
+{ The sizes the skin is drawn at, in percent: SCALES in nocturne/__init__.py, and the same list as
+  matchMonitorScale in the engine. Windows has no 275, so everything goes through this list. }
+const
+  ScaleCount = 8;
+
+function ScaleAt(Index: Integer): Integer;
+begin
+  case Index of
+    0: Result := 100;
+    1: Result := 125;
+    2: Result := 150;
+    3: Result := 175;
+    4: Result := 200;
+    5: Result := 225;
+    6: Result := 250;
+  else
+    Result := 300;
+  end;
+end;
+
+{ -1 for a size there's no skin for }
+function ScaleIndex(Scale: Integer): Integer;
+var
+  I: Integer;
+begin
+  Result := -1;
+  for I := 0 to ScaleCount - 1 do
+    if ScaleAt(I) = Scale then
+      Result := I;
+end;
+
+{ Pick the size nearest the display's scale. }
 type
   TWorkRect = record
     Left, Top, Right, Bottom: Integer;
@@ -395,7 +435,7 @@ end;
 
 function DetectSize: Integer;
 var
-  Dpi, Want, I: Integer;
+  Dpi, Want, I, Pick: Integer;
   Work: TWorkRect;
 begin
   Dpi := 96;
@@ -406,21 +446,27 @@ begin
   end;
   if Dpi <= 0 then Dpi := 96;
   Want := (Dpi * 100) div 96;
-  Result := 100;
-  for I := 1 to 4 do
-    if IntDistance(Want, 100 + I * 25) < IntDistance(Want, Result) then
-      Result := 100 + I * 25;
+  Pick := 0;
+  for I := 1 to ScaleCount - 1 do
+    if IntDistance(Want, ScaleAt(I)) < IntDistance(Want, ScaleAt(Pick)) then
+      Pick := I;
+  { too big for the screen: the next size down on the list }
   if SystemParametersInfoRect(SPI_GETWORKAREA, 0, Work, 0) then
-    while (Result > 100) and not SkinFits(Result, Work) do
-      Result := Result - 25;
+    while (Pick > 0) and not SkinFits(ScaleAt(Pick), Work) do
+      Pick := Pick - 1;
+  Result := ScaleAt(Pick);
   Log('Display: ' + IntToStr(Dpi) + ' dpi, so the ' + IntToStr(Result) + '% skin');
 end;
 
 function SizeFromCommandLine: Integer;
 begin
   Result := StrToIntDef(ExpandConstant('{param:SIZE|}'), 0);
-  if (Result < 100) or (Result > 200) or (Result mod 25 <> 0) then
+  if ScaleIndex(Result) < 0 then
+  begin
+    if Result <> 0 then
+      Log('No ' + IntToStr(Result) + '% skin, so /SIZE is ignored');
     Result := 0;
+  end;
 end;
 
 { the colors page's rows, in order }
@@ -872,15 +918,15 @@ begin
     'Nocturne is drawn separately for each Windows display scale, so text and icons stay sharp. ' +
     'The marked size matches this PC (Settings > System > Display > Scale).', True, False);
   Detected := DetectSize;
-  for I := 0 to 4 do
+  for I := 0 to ScaleCount - 1 do
   begin
-    Step := 100 + I * 25;
+    Step := ScaleAt(I);
     Caption := IntToStr(Step) + '%';
     if Step = Detected then
       Caption := Caption + '   (this display)';
     SizePage.Add(Caption);
   end;
-  SizePage.SelectedValueIndex := (Size - 100) div 25;
+  SizePage.SelectedValueIndex := ScaleIndex(Size);
 
   ColorsPage := CreateInputOptionPage(SizePage.ID, 'Colors', 'Pick the skin''s colors.',
     'Light also turns VLC''s dark mode back off if Nocturne turned it on, so menus and dialogs match.', True, False);
@@ -935,7 +981,7 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   if CurPageID = SizePage.ID then
-    Size := 100 + SizePage.SelectedValueIndex * 25;
+    Size := ScaleAt(SizePage.SelectedValueIndex);
   if CurPageID = ColorsPage.ID then
     Colors := ColorName(ColorsPage.SelectedValueIndex);
   Result := True;

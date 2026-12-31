@@ -33,7 +33,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - VLC's Continue playback setting (Tools > Preferences > Interface) works with the skin. On Ask, the default, a "Continue where you left off" button shows at the right of the menu bar for six seconds when a file opens that you stopped partway through. On Always it picks up there right away (with the engine).
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
-- Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp. Drag VLC to a monitor with another scale and it switches to that monitor's size on its own, in the same spot and without stopping what's playing (with the engine).
+- Builds for every Windows display scale from 100% to 300%, each drawn at its own size, so text and icons stay sharp. Drag VLC to a monitor with another scale and it switches to that monitor's size on its own, in the same spot and without stopping what's playing (with the engine).
 - Dark by default, plus a light version and a true-black one for OLED screens. Setup asks which you want.
 
 | Now playing | Video with the playlist open |
@@ -48,13 +48,13 @@ You need VLC 3.0 for Windows, and 3.0.24 or newer if you can, since older versio
 
 The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
 
-Setup copies all five sizes in the colors you picked to `%APPDATA%\vlc\skins\Nocturne`, points VLC at the one for your display and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, `/COLORS=light` (or `dark`, or `black` for true black) picks the colors, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
+Setup copies every size in the colors you picked to `%APPDATA%\vlc\skins\Nocturne`, points VLC at the one for your display and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, `/COLORS=light` (or `dark`, or `black` for true black) picks the colors, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
 
 Setup also adds the Nocturne engine, VLC's skin engine with its Windows bugs fixed (maximize stops at the taskbar, for one) plus the extras this page marks "with the engine". With the dark and true-black colors it turns on VLC's own dark mode too. The [engine notes](engine/README.md) explain both.
 
 VLC 4 can't run the skin yet, so with VLC 4 Setup copies the skin and leaves VLC on its own interface.
 
-To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-200.vlt`, see Settings > System > Display > Scale) from the same release. The light ones are named `Nocturne-Light-125.vlt` and so on, and the true-black ones `Nocturne-Black-125.vlt`. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
+To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-300.vlt`, see Settings > System > Display > Scale) from the same release. The light ones are named `Nocturne-Light-125.vlt` and so on, and the true-black ones `Nocturne-Black-125.vlt`. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
 
 ## Going back
 
