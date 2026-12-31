@@ -27,10 +27,14 @@ The private desktop keeps the app off the user's screen. Optional environment va
                             dialog:Title|text   (waits for a window whose title holds Title, puts text in
                                                  its first text box and clicks its default button; a file
                                                  dialog's name box and Open)
+                            noleave   (hooks the biggest window's thread so it never gets WM_MOUSELEAVE, which
+                                       Windows sends after every posted move because the real pointer is
+                                       elsewhere; without it hover states and tooltips vanish at once. Builds
+                                       build/noleave.dll from tools/noleave.c with MSYS2's gcc the first time)
                           A step that finds no window ends the steps; the app and desktop are still closed.
                           A negative x or y in click, move and down counts from the right or bottom edge.
 """
-import ctypes, os, sys, time, uuid
+import ctypes, os, subprocess, sys, time, uuid
 from ctypes import wintypes
 from pathlib import Path
 from PIL import Image
@@ -233,6 +237,30 @@ user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetDlgItem.restype = wintypes.HWND
 
 
+NOLEAVE_SRC = Path(__file__).resolve().with_name('noleave.c')
+NOLEAVE_DLL = NOLEAVE_SRC.parent.parent / 'build' / 'noleave.dll'
+hooks = []  # kept so the hooks live as long as this process
+
+
+def noleave(hwnd):
+    """Hook the window's thread so it never handles WM_MOUSELEAVE (see tools/noleave.c)."""
+    if not NOLEAVE_DLL.exists() or NOLEAVE_DLL.stat().st_mtime < NOLEAVE_SRC.stat().st_mtime:
+        bin_dir = Path(os.environ.get('MSYS2_ROOT', r'C:\msys64')) / 'mingw64' / 'bin'
+        NOLEAVE_DLL.parent.mkdir(exist_ok=True)
+        env = dict(os.environ, PATH=f'{bin_dir};{os.environ.get("PATH", "")}')
+        build = subprocess.run([str(bin_dir / 'gcc.exe'), '-shared', '-O2', '-s', '-o', str(NOLEAVE_DLL),
+                                str(NOLEAVE_SRC)], env=env, capture_output=True, text=True)
+        if build.returncode:
+            raise StepFailed(f'gcc failed: {build.stderr.strip()}')
+    dll = ctypes.WinDLL(str(NOLEAVE_DLL), use_last_error=True)
+    dll.noleave_install.argtypes = [wintypes.DWORD]
+    dll.noleave_install.restype = wintypes.HANDLE
+    hook = dll.noleave_install(user32.GetWindowThreadProcessId(hwnd, None))
+    if not hook:
+        raise StepFailed(f'SetWindowsHookEx failed {ctypes.get_last_error()}')
+    hooks.append(hook)
+
+
 def titled(part, timeout=5.0):
     """The visible top-level window whose title holds part, waiting for it to open."""
     end = time.time() + timeout
@@ -255,6 +283,8 @@ def run_step(step):
         time.sleep(float(arg))
     elif kind == 'snap':
         snap(arg + '_')
+    elif kind == 'noleave':
+        noleave(biggest())
     elif kind == 'rect':
         hwnd = biggest()
         cls = ctypes.create_unicode_buffer(256); user32.GetClassNameW(hwnd, cls, 256)
