@@ -2,7 +2,7 @@
 
 Items that need something from outside the code: a release that hasn't happened, an account, a decision, or a check on the real desktop. Each keeps its roadmap text plus what blocks it.
 
-- Sign the installer through SignPath Foundation's free open source program once the project has the downloads and history it asks for, so SmartScreen stops warning on first run. (Research 2026-12-30: SignPath's terms ask modified upstream code like the engine to come from a visible fork of the upstream source and a CI build, so plan one hand-started release workflow. Sign the engine DLL and the uninstaller too, since Inno Setup 7 leaves Uninstall unsigned when you sign Setup yourself. Fallback is Azure Artifact Signing, which takes individuals in the US or Canada on a paid Azure subscription.)
+- Sign the installer through SignPath Foundation's free open source program once the project has the downloads and history it asks for, so SmartScreen stops warning on first run. (Research 2026-12-30: SignPath's terms ask modified upstream code like the engine to come from a visible fork of the upstream source and a CI build, so plan one hand-started release workflow. Sign the engine DLL and the uninstaller too, since Inno Setup 7 leaves Uninstall unsigned when you sign Setup yourself. Fallback is Azure Artifact Signing, which takes individuals in the US or Canada on a paid Azure subscription. Research 2026-12-31: Microsoft says Smart App Control can now be turned on without a clean install and blocks unknown, unsigned code by default, so on those PCs Setup won't run and the engine DLL may not load either. Not tested here.)
   Blocked: SignPath Foundation's program needs a project with downloads and history, and the application is made by the maintainer.
   Recommendation: apply once the releases show a few hundred downloads, and keep the README's SmartScreen note until then.
 
@@ -21,6 +21,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Touches: `engine/nocturne-engine.patch` (`win32/win32_window.cpp`, `win32/win32_factory.cpp`: hit-test the control whose action is `main.maximize()`; add `WS_MAXIMIZEBOX` and `WS_THICKFRAME` with `WM_NCCALCSIZE` returning 0; send snap results through the existing work-area maximize).
   Acceptance: hovering the maximize button on Windows 11 shows the Snap Layouts flyout and picking a zone places the window. Win+Left and Win+Right snap, Win+Up maximizes to the work area, and dragging a maximized window still restores it under the pointer.
   Complexity: L
+  Research 2026-12-31: materia-plus-vlc 1.0.0 (2026-12-16) ships Snap and snap layouts in its own skins2 patch through `WM_NCCALCSIZE` and `WM_NCHITTEST`, so the approach holds on VLC 3. Its code is GPL 3.0, so read it for the approach instead of copying it into the GPL 2.0 or later engine.
   Blocked: the Snap Layouts flyout and Win+Arrow only happen on the interactive desktop with real input, so neither can be shown on the hidden desktop the tests use.
   Recommendation: do it together with the taskbar item in one visible-desktop session; the WS_THICKFRAME change touches maximize and drag-restore, which need the same hands-on check.
 
@@ -30,8 +31,8 @@ Items that need something from outside the code: a release that hasn't happened,
   Touches: `requirements.txt`.
   Acceptance: `pip install -r requirements-dev.txt` gets Pillow 13.1.0, the tests pass, all five scales build, and both alerts close.
   Complexity: S
-  Blocked: Pillow 13.1.0 isn't on PyPI yet (latest 13.0.0 on 2026-12-30); Pillow releases on January 2.
-  Recommendation: bump the pin the day it's published and let the two alerts close.
+  Blocked: Pillow 13.1.0 isn't on PyPI yet (still 13.0.0 on 2026-12-31); Pillow releases on January 2.
+  Recommendation: bump the pin the day it's published. GitHub's global advisory lists no patched version (checked 2026-12-31) while Pillow's own advisory names 13.1.0, so if the alerts stay open after the bump, dismiss them as fixed in 13.1.0.
 
 - [ ] P3: Follow a Windows contrast theme switch without restarting VLC
   Why: the engine picks dark or system menus when the skin loads, so turning a contrast theme on or off while VLC runs leaves the menus as they were until the skin reloads.
@@ -42,14 +43,24 @@ Items that need something from outside the code: a release that hasn't happened,
   Blocked: proving it means turning a Windows contrast theme on and off, which changes the whole screen for whoever is using the PC.
   Recommendation: build it in the same visible-desktop session as the taskbar item; the code is a WM_SETTINGCHANGE handler that rebuilds the popup items.
 
+- [ ] P3: Colors that follow the Windows app mode
+  Why: Windows documents its light and dark app mode along with a change event, and players like Screenbox follow it. Setup makes people pick one color set for good.
+  Evidence: Microsoft Learn's "Reference for Windows 11 and Windows 10 settings" (`AppsUseLightTheme`, "Signifies light/dark color mode for an app") and "Support Dark and Light themes in Win32 apps" (`UISettings` `ColorValuesChanged`); `matchMonitorScale` already swaps sibling builds at run time.
+  Touches: `installer/Nocturne.iss` (a "Match Windows" choice, offered only when the engine goes in, that installs the dark and light builds side by side; Uninstall counts either `qt-dark-palette` value as Nocturne's when it was picked), `engine/nocturne-engine.patch` (`win32/win32_loop.cpp`: read `AppsUseLightTheme` when the skin loads and again on `WM_SETTINGCHANGE` with "ImmersiveColorSet", push `CmdChangeSkin` to the other color's build at the same scale, and write `qt-dark-palette` for the next start; one handler shared with the contrast theme item above, since both arrive as `WM_SETTINGCHANGE`), build names `matchMonitorScale` can parse for both colors (`nocturne/`, `tools/release.py`, and Setup removing the old names on upgrade).
+  Acceptance: with Match Windows picked, switching Windows between light and dark swaps the skin within a second while playback carries on, a switch made while VLC was closed shows at the next start, VLC's own menus and dialogs follow at the next VLC start (Qt reads its palette only when it starts), and the other color choices behave as they do now.
+  Complexity: L
+  Blocked: proving it means switching the Windows app mode, which recolors every app on the screen for whoever is using the PC (added 2026-12-31 from research; it was on ROADMAP.md first).
+  Recommendation: build it with the contrast theme item in one visible-desktop session, on one shared `WM_SETTINGCHANGE` handler. Fallback: keep the fixed color pick, which already covers people who set one mode and leave it.
+
 - [ ] P3: Move the installer to Inno Setup 7
   Why: Inno Setup 6.7.0 added RedirectionGuard, on by default, against junction and symlink redirection attacks on Setup and Uninstall, and Inno 7 is the recommended download now. Recommend: stay on 6.6 until Inno lets the post-install launch opt out, which it plans for a later 7.x. The guard mainly protects elevated installers while this one runs per user, Nocturne doesn't use `extractarchive` (the 7.1.1 fix), and a VLC started from Setup's last page would inherit the guard and stop following junctions a normal user made, so media in such folders wouldn't open. Fallback: move sooner if a 6.x security advisory lands.
   Evidence: jrsoftware.org is7-whatsnew and is6-whatsnew (6.7.4 notes, 2026-10-28), isdl.php; `installer/Nocturne.iss` is built with 6.6.
   Touches: `installer/Nocturne.iss`, `tools/release.py` (`find_iscc` looks in an "Inno Setup 7" folder), the build line in `README.md`.
   Acceptance: `tools/release.py` builds Setup with ISCC 7, the dark wizard still renders, an install, upgrade and uninstall round trip leaves `vlcrc` and `vlc-qt-interface.ini` identical apart from the managed keys, and "Start VLC" plays a file from a normal folder and one reached through a junction.
   Complexity: S
-  Blocked: a held decision with the recommendation in the item.
-  Recommendation: stay on 6.6, as the item says, until Inno lets the post-install launch opt out of RedirectionGuard.
+  Research 2026-12-31: Inno Setup's main branch merged the fix on 2026-12-20 (PR #653, for 7.2). A program started from the last page now comes from a second Setup process and never inherits RedirectionGuard. The same change means "If you were using the [Code] section to pass environment variables to a process started as the original user, then this no longer works", and `AddPluginPath` relies on exactly that so "Start VLC" loads the engine. 7.2.0-preview-1 (2026-11-23) predates the merge.
+  Blocked: a held decision with the recommendation in the item, and 7.2.0 isn't final.
+  Recommendation: move to 7.2.0 once it's final, and in the same change start VLC from the last page through a route that sees the new `VLC_PLUGIN_PATH` (Explorer after the environment broadcast, for one), then check for `nocturne` log lines after a first install. Stay on 6.6 until then.
 
 - [ ] P3: Rebase the engine on VLC 3.0.25 when it's tagged
   Why: keep the engine on VLC's current 3.0 code. The unreleased 3.0.25 section of NEWS only updates bundled libraries, and no skins2 commits are pending.
@@ -57,7 +68,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Touches: `tools/build_engine.py` (`VLC_VERSION` and SHA-256), `engine/README.md`, `NOTICE`.
   Acceptance: the patch applies cleanly to 3.0.25, the DLL loads in VLC 3.0.25, and the source archive carries the new tarball.
   Complexity: S
-  Blocked: VLC hasn't tagged 3.0.25 (code.videolan.org tags end at 3.0.24 on 2026-12-30).
+  Blocked: VLC hasn't tagged 3.0.25 (tags still end at 3.0.24 on 2026-12-31; the 3.0.x head from 2026-12-26 has no skins2 change).
   Recommendation: rebase the day the tag appears; the patch touches no file 3.0.25 is expected to change.
 
 - [ ] P3: List the skin where VLC users look
@@ -76,7 +87,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Acceptance: an upstream issue with the log lines, the code locations, the one-line fix for the folder case (create the temp folder before the loop, or join with the native separator) and the stall repro.
   Complexity: S
   Blocked: filing on VideoLAN's GitLab is public writing under the maintainer's name and needs his account there.
-  Recommendation: file it, since it breaks VLC 4's own default skin and the fix is one line; fallback is waiting for VLC 4 to catch it before release, while Nocturne's flat .vlt already steps around it.
+  Recommendation: file it, since it breaks VLC 4's own default skin and the fix is one line; fallback is waiting for VLC 4 to catch it before release, while Nocturne's flat .vlt already steps around it. The 4.0 milestone is due 2027-01-31 (GitLab, checked 2026-12-31), so filing soon still gives it a chance before release.
 
 - [ ] P3: Offer the work-area maximize to VLC 3.0.x
   Why: VLC's master branch fixed skins2 maximize in commit 17aa8336, but 3.0.x still covers the taskbar. The engine now uses the same `getWorkArea(const GenericWindow&)` name, so its maximize hunk is a small backport.
@@ -86,3 +97,12 @@ Items that need something from outside the code: a release that hasn't happened,
   Complexity: S
   Blocked: opening a merge request on VideoLAN's GitLab is public work under the maintainer's name and needs his account there.
   Recommendation: offer it after one or two releases of the engine have been out without maximize reports, so the merge request can point at real use; fallback is leaving 3.0.x alone, since VLC 4 already has the fix.
+
+- [ ] P3: Rebuild the engine on FreeType 2.15.1 when it's tagged
+  Why: FreeType's master has fixes after 2.15.0 that any skin's fonts can reach, "[base, sfnt] Avoid OOB pointer arithmetic." (2026-12-18) and an overflow check in the CFF index loader (2026-12-23).
+  Evidence: FreeType commits since 2026-10-12 on its GitHub mirror; `docs/CHANGES` still reads "CHANGES BETWEEN 2.15.0 and 2.15.1 (YYYY-MMM-DD)".
+  Touches: `tools/build_engine.py` (FreeType version, SHA-256 and signature), `NOTICE`, `engine/README.md`.
+  Acceptance: the engine builds and loads on 2.15.1, glyph fallback still draws CJK titles, and the source archive carries the new tarball.
+  Complexity: S
+  Blocked: FreeType hasn't tagged 2.15.1 (checked 2026-12-31).
+  Recommendation: rebuild the day it's tagged; fallback is applying the two commits to the pinned 2.15.0 source if a CVE names either before then.
