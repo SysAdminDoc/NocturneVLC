@@ -1,3 +1,42 @@
+diff --git a/commands/cmd_change_skin.cpp b/commands/cmd_change_skin.cpp
+index da59ec8..21e06c8 100644
+--- a/commands/cmd_change_skin.cpp
++++ b/commands/cmd_change_skin.cpp
+@@ -41,6 +41,9 @@ void CmdChangeSkin::execute()
+ 
+     if( pOldTheme )
+     {
++        // the new skin reads the window places from vlcrc, which otherwise still holds the places
++        // of the last exit; save them now so the windows stay where they are
++        pOldTheme->saveConfig( m_sizeScale );
+         pOldTheme->getWindowManager().saveVisibility();
+         pOldTheme->getWindowManager().hideAll();
+     }
+diff --git a/commands/cmd_change_skin.hpp b/commands/cmd_change_skin.hpp
+index cf8e597..f5f9f90 100644
+--- a/commands/cmd_change_skin.hpp
++++ b/commands/cmd_change_skin.hpp
+@@ -32,8 +32,9 @@
+ class CmdChangeSkin: public CmdGeneric
+ {
+ public:
+-    CmdChangeSkin( intf_thread_t *pIntf, const std::string &rFile ):
+-        CmdGeneric( pIntf ), m_file( rFile ) { }
++    /// sizeScale scales the saved window sizes (the new skin is a build for another monitor scale)
++    CmdChangeSkin( intf_thread_t *pIntf, const std::string &rFile, double sizeScale = 1.0 ):
++        CmdGeneric( pIntf ), m_file( rFile ), m_sizeScale( sizeScale ) { }
+     virtual ~CmdChangeSkin() { }
+     virtual void execute();
+     virtual std::string getType() const { return "change skin"; }
+@@ -41,6 +42,8 @@ public:
+ private:
+     /// Skin file to load
+     std::string m_file;
++    /// Factor for the saved window sizes
++    double m_sizeScale;
+ };
+ 
+ #endif
 diff --git a/commands/cmd_dialogs.hpp b/commands/cmd_dialogs.hpp
 index 8c2b39e..5352126 100644
 --- a/commands/cmd_dialogs.hpp
@@ -510,7 +549,7 @@ index 69bbf0f..434a7b6 100644
      add_submodule ()
          set_capability( "vout window", 51 )
 diff --git a/src/theme.cpp b/src/theme.cpp
-index 710047e..ea60af1 100644
+index 710047e..b175dcf 100644
 --- a/src/theme.cpp
 +++ b/src/theme.cpp
 @@ -24,6 +24,8 @@
@@ -639,7 +678,16 @@ index 710047e..ea60af1 100644
  
          m_saved.push_back( save );
  
-@@ -195,16 +260,28 @@ void Theme::saveConfig()
+@@ -173,7 +238,7 @@ invalid:
+ }
+ 
+ 
+-void Theme::saveConfig()
++void Theme::saveConfig( double sizeScale )
+ {
+     msg_Dbg( getIntf(), "saving theme configuration");
+ 
+@@ -195,16 +260,33 @@ void Theme::saveConfig()
              }
          }
  
@@ -653,6 +701,11 @@ index 710047e..ea60af1 100644
 +            y = r.getTop();
 +            width = r.getWidth();
 +            height = r.getHeight();
++        }
++        else if( sizeScale != 1.0 )
++        {
++            width = (int)( width * sizeScale + 0.5 );
++            height = (int)( height * sizeScale + 0.5 );
 +        }
          outStream << '['
              << '"' << itWin->first << '"' << ' '
@@ -673,12 +726,17 @@ index 710047e..ea60af1 100644
  
  
 diff --git a/src/theme.hpp b/src/theme.hpp
-index f1c65f5..23d14c3 100644
+index f1c65f5..c57ab17 100644
 --- a/src/theme.hpp
 +++ b/src/theme.hpp
-@@ -57,6 +57,10 @@ public:
+@@ -55,8 +55,14 @@ public:
+ 
+     void loadConfig();
      int readConfig();
-     void saveConfig();
+-    void saveConfig();
++    /// Save each window's place and size in vlcrc; sizeScale scales the sizes of the windows
++    /// that are not maximized (a build for another monitor scale is about to load)
++    void saveConfig( double sizeScale = 1.0 );
      void applyConfig();
 +    /// Keep each window inside the work area of its monitor (first run, no saved geometry)
 +    void fitToScreen();
@@ -687,7 +745,7 @@ index f1c65f5..23d14c3 100644
  
      GenericBitmap *getBitmapById( const std::string &id ) const;
      GenericFont *getFontById( const std::string &id ) const;
-@@ -93,6 +97,7 @@ private:
+@@ -93,6 +99,7 @@ private:
          int width;
          int height;
          int visible;
@@ -1051,10 +1109,43 @@ index e555e5e..cf6e424 100644
  
  
 diff --git a/src/window_manager.cpp b/src/window_manager.cpp
-index 7941cd5..a7630ad 100644
+index 7941cd5..75af458 100644
 --- a/src/window_manager.cpp
 +++ b/src/window_manager.cpp
-@@ -325,10 +325,9 @@ void WindowManager::maximize( TopWindow &rWindow )
+@@ -34,7 +34,7 @@
+ WindowManager::WindowManager( intf_thread_t *pIntf ):
+     SkinObject( pIntf ), m_magnet( 0 ), m_alpha( 255 ), m_moveAlpha( 255 ),
+     m_opacityEnabled( false ), m_opacity( 255 ), m_direction( kNone ),
+-    m_maximizeRect(0, 0, 50, 50), m_pTooltip( NULL ), m_pPopup( NULL )
++    m_maximizeRect(0, 0, 50, 50), m_pTooltip( NULL ), m_pPopup( NULL ), m_moving( false )
+ {
+     // Create and register a variable for the "on top" status
+     VarManager *pVarManager = VarManager::instance( getIntf() );
+@@ -73,6 +73,7 @@ void WindowManager::unregisterWindow( TopWindow &rWindow )
+ 
+ void WindowManager::startMove( TopWindow &rWindow )
+ {
++    m_moving = true;
+     // Rebuild the set of moving windows
+     m_movingWindows.clear();
+     buildDependSet( m_movingWindows, &rWindow );
+@@ -91,6 +92,7 @@ void WindowManager::startMove( TopWindow &rWindow )
+ 
+ void WindowManager::stopMove()
+ {
++    m_moving = false;
+     WinSet_t::const_iterator itWin1, itWin2;
+     AncList_t::const_iterator itAnc1, itAnc2;
+ 
+@@ -167,6 +169,7 @@ void WindowManager::move( TopWindow &rWindow, int left, int top ) const
+ 
+ void WindowManager::startResize( GenericLayout &rLayout, Direction_t direction )
+ {
++    m_moving = true;
+     m_direction = direction;
+ 
+     // Rebuild the set of moving windows.
+@@ -325,10 +328,9 @@ void WindowManager::maximize( TopWindow &rWindow )
                                 rWindow.getLeft() + rWindow.getWidth(),
                                 rWindow.getTop() + rWindow.getHeight() );
  
@@ -1068,7 +1159,7 @@ index 7941cd5..a7630ad 100644
  
      // Move the window
      startMove( rWindow );
-@@ -508,7 +507,7 @@ void WindowManager::checkAnchors( TopWindow *pWindow,
+@@ -508,7 +510,7 @@ void WindowManager::checkAnchors( TopWindow *pWindow,
      AncList_t::const_iterator itAncMov, itAncSta;
  
      // Check magnetism with screen edges first (actually it is the work area)
@@ -1077,7 +1168,7 @@ index 7941cd5..a7630ad 100644
      // Iterate through the moving windows
      for( itMov = m_movingWindows.begin();
           itMov != m_movingWindows.end(); ++itMov )
-@@ -657,6 +656,15 @@ void WindowManager::addLayout( TopWindow &rWindow, GenericLayout &rLayout )
+@@ -657,6 +659,15 @@ void WindowManager::addLayout( TopWindow &rWindow, GenericLayout &rLayout )
  void WindowManager::setActiveLayout( TopWindow &rWindow,
                                       GenericLayout &rLayout )
  {
@@ -1094,7 +1185,7 @@ index 7941cd5..a7630ad 100644
      // Rebuild the dependencies
      stopMove();
 diff --git a/src/window_manager.hpp b/src/window_manager.hpp
-index ede1f87..d0a8f36 100644
+index ede1f87..b1e80a1 100644
 --- a/src/window_manager.hpp
 +++ b/src/window_manager.hpp
 @@ -98,6 +98,9 @@ public:
@@ -1107,6 +1198,25 @@ index ede1f87..d0a8f36 100644
      /// Raise all the registered windows
      void raiseAll() const;
  
+@@ -164,6 +167,9 @@ public:
+     /// Return the active popup, or NULL if none is active
+     Popup * getActivePopup() const { return m_pPopup; }
+ 
++    /// True from the start of a move or resize until its end (a drag in progress)
++    bool isMoving() const { return m_moving; }
++
+     /// getter to know whether opacity is needed
+     bool isOpacityNeeded() const
+     { return (m_opacityEnabled && (m_alpha != 255 || m_moveAlpha != 255 )); }
+@@ -194,6 +200,8 @@ private:
+      * This set is updated at every start of move.
+      */
+     WinSet_t m_movingWindows;
++    /// A move or resize is in progress (m_movingWindows is kept after it ends)
++    bool m_moving;
+     /**
+      * Store the moving windows in the context of resizing
+      * These sets are updated at every start of move
 diff --git a/vars/time.cpp b/vars/time.cpp
 index 8ca8c4a..2293d7e 100644
 --- a/vars/time.cpp
@@ -1242,6 +1352,152 @@ index 62cd20a..2881dcb 100644
      /// Get the position of the mouse
      virtual void getMousePos( int &rXPos, int &rYPos ) const;
  
+diff --git a/win32/win32_loop.cpp b/win32/win32_loop.cpp
+index bbae954..1e14e5b 100644
+--- a/win32/win32_loop.cpp
++++ b/win32/win32_loop.cpp
+@@ -27,6 +27,15 @@
+ #include "win32_factory.hpp"
+ #include "win32_loop.hpp"
+ #include "../src/generic_window.hpp"
++#include "../src/theme.hpp"
++#include "../src/top_window.hpp"
++#include "../src/window_manager.hpp"
++#include "../src/os_factory.hpp"
++#include "../src/os_timer.hpp"
++#include "../commands/async_queue.hpp"
++#include "../commands/cmd_change_skin.hpp"
++#include <vlc_fs.h>
++#include <vlc_configuration.h>
+ #include "../events/evt_key.hpp"
+ #include "../events/evt_leave.hpp"
+ #include "../events/evt_menu.hpp"
+@@ -43,8 +52,13 @@
+     #define GET_Y_LPARAM(a) ((int16_t)((a)>>16))
+ #endif
+ 
++#ifndef WM_DPICHANGED
++    #define WM_DPICHANGED 0x02E0
++#endif
++
+ 
+-Win32Loop::Win32Loop( intf_thread_t *pIntf ): OSLoop( pIntf )
++Win32Loop::Win32Loop( intf_thread_t *pIntf ): OSLoop( pIntf ),
++    m_movedDpi( 0 ), m_pDpiTimer( NULL ), m_cmdDpiCheck( this )
+ {
+     // Initialize the map
+     virtKeyToVlcKey[VK_F1] = KEY_F1;
+@@ -91,6 +105,56 @@ Win32Loop::Win32Loop( intf_thread_t *pIntf ): OSLoop( pIntf )
+ 
+ Win32Loop::~Win32Loop()
+ {
++    delete m_pDpiTimer;
++}
++
++
++void Win32Loop::CmdDpiCheck::execute()
++{
++    Theme *pTheme = getIntf()->p_sys->p_theme;
++    // a skin load in between stops the check; a drag still going waits for the next tick
++    if( pTheme && pTheme->getWindowManager().isMoving() )
++        return;
++    m_pParent->m_pDpiTimer->stop();
++    if( pTheme )
++        m_pParent->matchMonitorScale();
++}
++
++
++void Win32Loop::matchMonitorScale()
++{
++    // skin builds sit side by side as <name>-<scale>.vlt (Nocturne-100.vlt ... Nocturne-200.vlt)
++    int want = ( m_movedDpi * 100 / 96 + 12 ) / 25 * 25;
++    want = want < 100 ? 100 : want > 200 ? 200 : want;
++
++    char *psz_last = config_GetPsz( getIntf(), "skins2-last" );
++    std::string last = psz_last ? psz_last : "";
++    free( psz_last );
++    std::string::size_type dash = last.rfind( '-' );
++    std::string::size_type dot = last.rfind( '.' );
++    if( dash == std::string::npos || dot == std::string::npos || dot < dash + 2 ||
++        last.find_first_of( "/\\", dash ) != std::string::npos )
++        return;
++    std::string digits = last.substr( dash + 1, dot - dash - 1 );
++    if( digits.find_first_not_of( "0123456789" ) != std::string::npos || digits.size() > 3 )
++        return;
++    int have = atoi( digits.c_str() );
++    if( have == want || have <= 0 )
++        return;
++
++    char scale[8];
++    snprintf( scale, sizeof( scale ), "%d", want );
++    std::string sibling = last.substr( 0, dash + 1 ) + scale + last.substr( dot );
++    struct stat st;
++    if( vlc_stat( sibling.c_str(), &st ) )
++    {
++        msg_Dbg( getIntf(), "main window is on a %d%% monitor, no %s to match it",
++                 want, sibling.c_str() );
++        return;
++    }
++    msg_Dbg( getIntf(), "main window moved to a %d%% monitor, loading %s", want, sibling.c_str() );
++    CmdChangeSkin *pCmd = new CmdChangeSkin( getIntf(), sibling, (double)want / have );
++    AsyncQueue::instance( getIntf() )->push( CmdGenericPtr( pCmd ) );
+ }
+ 
+ 
+@@ -248,6 +312,21 @@ LRESULT CALLBACK Win32Loop::processEvent( HWND hwnd, UINT msg,
+             win.processEvent( evt );
+             return 0;
+         }
++        case WM_DPICHANGED:
++        {
++            // the main window moved to a monitor with another scale (or the scale changed);
++            // once the drag ends, load the skin build made for that scale
++            Theme *pTheme = getIntf()->p_sys->p_theme;
++            if( pTheme && pWin && pWin == pTheme->getWindowById( "main" ) )
++            {
++                m_movedDpi = HIWORD( wParam );
++                if( !m_pDpiTimer )
++                    m_pDpiTimer = OSFactory::instance( getIntf() )->createOSTimer( m_cmdDpiCheck );
++                m_pDpiTimer->start( 250, false );
++            }
++            break;
++        }
++
+         case WM_KEYDOWN:
+         case WM_SYSKEYDOWN:
+         case WM_KEYUP:
+diff --git a/win32/win32_loop.hpp b/win32/win32_loop.hpp
+index 9216eb3..6ef4d16 100644
+--- a/win32/win32_loop.hpp
++++ b/win32/win32_loop.hpp
+@@ -27,10 +27,12 @@
+ 
+ #include "../events/evt_mouse.hpp"
+ #include "../src/os_loop.hpp"
++#include "../commands/cmd_generic.hpp"
+ #include <map>
+ 
+ 
+ class GenericWindow;
++class OSTimer;
+ 
+ /// Main event loop for Win32
+ class Win32Loop: public OSLoop
+@@ -63,6 +65,14 @@ private:
+ 
+     /// Helper function to find the modifier in a Windows message
+     int getMod( WPARAM wParam ) const;
++
++    /// DPI of the monitor the main window moved to, waiting for the move to end
++    int m_movedDpi;
++    /// Checks every 250 ms whether that move has ended
++    OSTimer *m_pDpiTimer;
++    /// Load the build of the skin made for the main window's monitor scale, if there is one
++    void matchMonitorScale();
++    DEFINE_CALLBACK( Win32Loop, DpiCheck )
+ };
+ 
+ #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
 index f508b58..5475991 100644
 --- a/win32/win32_popup.cpp

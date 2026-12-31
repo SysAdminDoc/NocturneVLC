@@ -43,3 +43,23 @@ def test_set_skin_keeps_lines_in_a_mixed_line_ending_file(tmp_path):
     set_skin(rc, Path(r"C:\vlc\skins\Nocturne.vlt"))
     assert rc.read_bytes() == (b"#intf=\r\nskins2-last=C:\\vlc\\skins\\Nocturne.vlt\r\nintf=skins2,any\n"
                                b"short-jump-size=37\n")
+
+
+def test_install_puts_every_size_in_the_nocturne_folder_and_picks_one(tmp_path, monkeypatch):
+    # the engine loads Nocturne-<percent>.vlt next to the current file when VLC moves to another monitor
+    import nocturne.install as inst
+    monkeypatch.setattr(inst, "vlc_dir", lambda: tmp_path)
+    monkeypatch.setattr(inst, "vlc_running", lambda: False)
+    (tmp_path / "skins").mkdir()
+    (tmp_path / "skins" / "Nocturne.vlt").write_bytes(b"old single size")
+    builds = {}
+    for s in (1.0, 1.25, 1.5):
+        builds[s] = tmp_path / f"Nocturne-Light-{round(s * 100)}.vlt"
+        builds[s].write_bytes(f"build {s}".encode())
+    target = inst.install(builds, 1.25)
+    folder = tmp_path / "skins" / "Nocturne"
+    assert target == folder / "Nocturne-125.vlt"
+    assert sorted(p.name for p in folder.iterdir()) == ["Nocturne-100.vlt", "Nocturne-125.vlt", "Nocturne-150.vlt"]
+    assert (folder / "Nocturne-150.vlt").read_bytes() == b"build 1.5"
+    assert b"skins2-last=" + str(target).encode() in (tmp_path / "vlcrc").read_bytes()
+    assert not (tmp_path / "skins" / "Nocturne.vlt").exists()

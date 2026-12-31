@@ -68,23 +68,26 @@ FinishedLabel=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC
 [InstallDelete]
 ; v0.0.3 credited FreeType under the FTL; the engine takes its GPL 2 option now (FreeType-LICENSE.txt)
 Type: files; Name: "{app}\FreeType-FTL.txt"
+; v0.0.4 and earlier copied one size here; all of them live in skins\Nocturne now
+Type: files; Name: "{code:SkinsDir}\Nocturne.vlt"
 
 [Files]
-Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 100)
-Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 125)
-Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 150)
-Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 175)
-Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('dark', 200)
-Source: "{#Dist}\Nocturne-Light-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 100)
-Source: "{#Dist}\Nocturne-Light-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 125)
-Source: "{#Dist}\Nocturne-Light-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 150)
-Source: "{#Dist}\Nocturne-Light-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 175)
-Source: "{#Dist}\Nocturne-Light-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('light', 200)
-Source: "{#Dist}\Nocturne-Black-100.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 100)
-Source: "{#Dist}\Nocturne-Black-125.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 125)
-Source: "{#Dist}\Nocturne-Black-150.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 150)
-Source: "{#Dist}\Nocturne-Black-175.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 175)
-Source: "{#Dist}\Nocturne-Black-200.vlt"; DestDir: "{code:SkinsDir}"; DestName: "Nocturne.vlt"; Flags: ignoreversion; Check: SkinIs('black', 200)
+; every size of the chosen colors, so the engine can load the one for the monitor VLC is on
+Source: "{#Dist}\Nocturne-100.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-100.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-125.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('dark')
+Source: "{#Dist}\Nocturne-Light-100.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-100.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-125.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Light-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('light')
+Source: "{#Dist}\Nocturne-Black-100.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-100.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-125.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-125.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-150.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-150.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-175.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-175.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
+Source: "{#Dist}\Nocturne-Black-200.vlt"; DestDir: "{code:SkinsDir}\Nocturne"; DestName: "Nocturne-200.vlt"; Flags: ignoreversion; Check: ColorsAre('black')
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
@@ -153,12 +156,12 @@ end;
 
 function SkinPath: String;
 begin
-  Result := VlcDir + '\skins\Nocturne.vlt';
+  Result := VlcDir + '\skins\Nocturne\Nocturne-' + IntToStr(Size) + '.vlt';
 end;
 
-function SkinIs(Want: String; Value: Integer): Boolean;
+function ColorsAre(Want: String): Boolean;
 begin
-  Result := (Size = Value) and (Colors = Want);
+  Result := Colors = Want;
 end;
 
 function VlcExe(Param: String): String;
@@ -615,10 +618,21 @@ begin
     Result := Copy(Line, P + 1, Length(Line));
 end;
 
+{ skins\Nocturne.vlt from 0.0.4 and earlier, or any size in the skins\Nocturne folder }
 function PointsAtNocturne(const Line: String): Boolean;
 begin
   Result := (Line <> '') and (Copy(Line, 1, 1) <> '#') and
-    (CompareText(ExtractFileName(LineValue(Line)), 'Nocturne.vlt') = 0);
+    ((CompareText(ExtractFileName(LineValue(Line)), 'Nocturne.vlt') = 0) or
+     (CompareText(ExtractFileName(ExtractFileDir(LineValue(Line))), 'Nocturne') = 0));
+end;
+
+{ the engine switches to the size made for the monitor VLC moves to, so any file next to the
+  installed one in the skins\Nocturne folder is still Nocturne }
+function IsOurSkin(const Value, Skin: String): Boolean;
+begin
+  Result := (CompareText(Value, Skin) = 0) or
+    ((CompareText(ExtractFileName(ExtractFileDir(Skin)), 'Nocturne') = 0) and
+     (CompareText(ExtractFileDir(Value), ExtractFileDir(Skin)) = 0));
 end;
 
 procedure RestoreSkin; forward;
@@ -647,7 +661,7 @@ begin
   begin
     if not ReadText(RcPath, Text) then
     begin
-      SuppressibleMsgBox('Setup could not read ' + RcPath + '. The skin is in VLC''s skins folder; ' +
+      SuppressibleMsgBox('Setup could not read ' + RcPath + '. The skin is in ' + SkinPath + '; ' +
         'pick it in VLC under Tools > Preferences > Use custom skin.', mbError, MB_OK, IDOK);
       Exit;
     end;
@@ -709,7 +723,7 @@ begin
   if WriteText(RcPath, Text) then
     Log('VLC set to use ' + SkinPath + ' in ' + RcPath)
   else
-    SuppressibleMsgBox('Setup could not save ' + RcPath + '. The skin is in VLC''s skins folder; ' +
+    SuppressibleMsgBox('Setup could not save ' + RcPath + '. The skin is in ' + SkinPath + '; ' +
       'pick it in VLC under Tools > Preferences > Use custom skin.', mbError, MB_OK, IDOK);
 end;
 
@@ -725,7 +739,7 @@ begin
   RcPath := Dir + '\vlcrc';
   if not (FileExists(RcPath) and ReadText(RcPath, Text)) then
     Exit;
-  if CompareText(LineValue(GetKeyLine(Text, 'skins2-last')), Skin) <> 0 then
+  if not IsOurSkin(LineValue(GetKeyLine(Text, 'skins2-last')), Skin) then
   begin
     Log('VLC uses another skin now, so its settings stay as they are');
     Exit;

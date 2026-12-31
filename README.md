@@ -33,7 +33,7 @@ VLC 3 starts out light on Windows. Recent versions have a basic dark mode for th
 - VLC's Continue playback setting (Tools > Preferences > Interface) works with the skin. On Ask, the default, a "Continue where you left off" button shows at the right of the menu bar for six seconds when a file opens that you stopped partway through. On Always it picks up there right away (with the engine).
 - Resizing from the right edge, the bottom edge or the corner grip.
 - Dark drop-down and right-click menus, and dark VLC dialogs like Preferences and Media Information.
-- Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp.
+- Builds for 100%, 125%, 150%, 175% and 200% display scaling, each drawn at its own size, so text and icons stay sharp. Drag VLC to a monitor with another scale and it switches to that monitor's size on its own, in the same spot and without stopping what's playing (with the engine).
 - Dark by default, plus a light version and a true-black one for OLED screens. Setup asks which you want.
 
 | Now playing | Video with the playlist open |
@@ -48,7 +48,7 @@ You need VLC 3.0 for Windows. Download `NocturneVLC-0.0.4-Setup.exe` from the [l
 
 The installer isn't code signed yet, so Windows SmartScreen may say it protected your PC. Click "More info" and then "Run anyway". The release also has a `SHA256SUMS.txt` if you'd like to check the download first.
 
-Setup copies the skin to `%APPDATA%\vlc\skins\Nocturne.vlt`, points VLC at it and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, `/COLORS=light` (or `dark`, or `black` for true black) picks the colors, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
+Setup copies all five sizes in the colors you picked to `%APPDATA%\vlc\skins\Nocturne`, points VLC at the one for your display and saves your old VLC settings as `%APPDATA%\vlc\vlcrc.before-nocturne`. It works silently too: `/VERYSILENT` installs with no window, `/SIZE=150` picks a size, `/COLORS=light` (or `dark`, or `black` for true black) picks the colors, and `/VLCDIR=<folder>` points it at a portable VLC's settings folder.
 
 Setup also adds the [Nocturne engine](engine/README.md), a copy of VLC's skin engine with its Windows window bugs fixed. With it, maximize stops at the taskbar instead of covering it, and dragging a maximized window restores it. VLC also reopens maximized at the size you had before. Tools gets VLC's Effects and Filters and Bookmarks windows. Titles in scripts the skin's font doesn't cover (Chinese, Japanese, Korean, Arabic, Hebrew, Thai and more) show up in Windows' own fonts instead of as boxes. The wheel over the seek bar jumps VLC's short jump, 10 seconds unless you change it, where VLC's stock engine moves 5% of the file. VLC's own files stay as they are. The engine loads from Nocturne's folder through the `VLC_PLUGIN_PATH` user environment variable, and if it ever can't load, VLC uses its own skin engine with the same skin. Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see that variable too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it.
 
@@ -66,7 +66,7 @@ Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the eng
 
 If maximize still covers the taskbar or Tools has no Effects and Filters, the engine isn't loaded. Open Tools > Messages, set the verbosity to 2 and look for lines that start with `nocturne`. No such lines usually means VLC was started by a program that was already running when Setup finished (a file manager, a launcher, a terminal). Windows only hands the engine's `VLC_PLUGIN_PATH` setting to programs started after Setup, so restart that program, or sign out and back in. The engine is 64-bit only, so 32-bit VLC always runs the skin on VLC's own engine.
 
-Each skin file is drawn for one display scale. After you change Settings > System > Display > Scale, run Setup again and it marks the size for the new scale.
+Each skin file is drawn for one display scale. The engine picks the size for the monitor you drag VLC to. If the skin looks the wrong size after you change Settings > System > Display > Scale, run Setup again and it marks the size for the new scale.
 
 Nocturne doesn't add the Windows media overlay that the volume and media keys bring up. The separate [vlc-win10smtc](https://github.com/spmn/vlc-win10smtc) plugin adds it to VLC 3. It's under the GPL 3 and needs the Microsoft Visual C++ runtime.
 
@@ -79,7 +79,7 @@ git clone https://github.com/SysAdminDoc/NocturneVLC
 cd NocturneVLC
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-.venv\Scripts\python -m nocturne install            # build for this display and switch VLC to it
+.venv\Scripts\python -m nocturne install            # build every size, install them and switch VLC to this display's
 .venv\Scripts\python -m nocturne build              # every scale and color, into dist\
 .venv\Scripts\python -m nocturne build --scale 1.5 --variant light  # just one
 .venv\Scripts\python tools\build_engine.py          # the engine DLL, into build\engine\out

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- With the engine, dragging VLC to a monitor with another display scale switches to the skin size drawn for it once you let go. The window stays in the same spot, scaled to match, and playback carries on. Setup now installs all five sizes in the colors you pick into `%APPDATA%\vlc\skins\Nocturne` so the engine has them at hand, and uninstall still recognizes whichever size VLC was using last.
+- With the engine, changing skins keeps every window where it is. Before, the new skin put the windows back where they were the last time VLC closed.
 - Continue playback works with the engine. Set to Ask (VLC's default), a "Continue where you left off" button appears in the menu bar for six seconds when a half-watched file opens. Set to Always, playback starts where it stopped. VLC's skin engine never showed this, though VLC kept saving the positions.
 - View > Minimal View, like VLC's Minimal Interface: just the title bar, the seek bar and the controls, at a fixed height. The middle caption button, the playlist button or a double click on the title bar goes back to the full window. A video keeps playing in the minimal view but only shows in fullscreen.
 - With the engine, a maximized window switched to the minimal view is restored first. Before, dragging the minimal bar and going back to the full window left it at the maximized size, partly off the screen.

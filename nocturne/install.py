@@ -76,17 +76,24 @@ def vlc_running() -> bool:
     return '"vlc.exe"' in out.lower()
 
 
-def install(vlt: Path, activate: bool = True) -> Path:
+def install(builds: dict[float, Path], scale: float, activate: bool = True) -> Path:
+    """Copy each scale's build to skins\\Nocturne\\Nocturne-<percent>.vlt and point VLC at `scale`'s.
+
+    The engine loads the file next to the current one that matches the monitor the main window moves
+    to, so every size goes in the same folder under the same names Setup uses."""
     if activate and vlc_running():
         raise RuntimeError("VLC is open. Close it first, because VLC saves its settings when it exits and "
                            "would switch the skin back.")
-    skins = vlc_dir() / "skins"
-    skins.mkdir(parents=True, exist_ok=True)
-    target = skins / "Nocturne.vlt"
-    shutil.copyfile(vlt, target)
+    folder = vlc_dir() / "skins" / "Nocturne"
+    folder.mkdir(parents=True, exist_ok=True)
+    for s, vlt in builds.items():
+        shutil.copyfile(vlt, folder / f"Nocturne-{round(s * 100)}.vlt")
+    target = folder / f"Nocturne-{round(scale * 100)}.vlt"
     rc = vlc_dir() / "vlcrc"
     if activate:
         if not rc.exists():
             rc.write_bytes(b"")  # VLC hasn't run yet; it fills in everything else when it first saves
         set_skin(rc, target)
+        # 0.0.4 and earlier copied a single size here
+        (vlc_dir() / "skins" / "Nocturne.vlt").unlink(missing_ok=True)
     return target

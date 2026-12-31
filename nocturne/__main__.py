@@ -39,7 +39,7 @@ def main(argv=None) -> int:
     b.add_argument("--scale", type=float, action="append", help="display scale, e.g. 1.25 (default: all)")
     b.add_argument("--variant", choices=list(VARIANTS), action="append", help="colors (default: all)")
     b.add_argument("--out", type=Path, default=ROOT / "dist")
-    i = sub.add_parser("install", help="build for this display and install into VLC")
+    i = sub.add_parser("install", help="build every size, install them into VLC and pick this display's")
     i.add_argument("--scale", default="auto", help="auto, or a scale such as 1.25")
     i.add_argument("--variant", choices=list(VARIANTS), default="dark", help="colors (default: dark)")
     i.add_argument("--no-activate", action="store_true", help="copy the skin but leave VLC's settings alone")
@@ -50,9 +50,10 @@ def main(argv=None) -> int:
         _build(args.scale or SCALES, args.out, args.variant or list(VARIANTS))
         return 0
     scale = system_scale() if args.scale == "auto" else float(args.scale)
-    (vlt,) = _build([scale], args.out, [args.variant])
+    scales = sorted(set(SCALES) | {scale})
+    vlts = _build(scales, args.out, [args.variant])
     try:
-        target = install(vlt, activate=not args.no_activate)
+        target = install(dict(zip(scales, vlts)), scale, activate=not args.no_activate)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
