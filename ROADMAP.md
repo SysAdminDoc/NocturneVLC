@@ -60,13 +60,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: Media > Open Capture Device opens VLC's Open Media window on its Capture Device tab, Quit stays last, and stock skins2 shows today's Media menu.
   Complexity: S
 
-- [ ] P3: Say where VLC's extensions live under the skin
-  Why: subtitle generators like VLC Live Subs are Lua extensions, and under a skin VLC lists extensions only in Tools > Full VLC Menu > Interface, which nobody would guess. #1 asks for subtitle generation in the skin.
-  Evidence: `modules/gui/qt/menus.cpp:1095-1118` (the skins-only "Interface" submenu ends with `ExtensionsMenu`); the VLC Live Subs manual; issue #1.
-  Touches: README Troubleshooting (one line).
-  Acceptance: README says in one line that extensions sit under Tools > Full VLC Menu > Interface, matching what `menus.cpp:1095-1118` builds when Qt runs as the dialogs provider. Qt's popups don't draw on the hidden desktop, so the source is the check.
-  Complexity: S
-
 - [ ] P3: Keep the original text when FriBidi fails
   Why: skins2 ignores what `fribidi_log2vis` returns and draws from its output buffer even when the call failed, which FriBidi reports by returning zero.
   Evidence: `modules/gui/skins2/src/ft2_font.cpp:167` on VLC 3.0.x; `lib/fribidi.h` in FriBidi 1.0.18 ("Returns: Maximum level found plus one, or zero if any error occurred").

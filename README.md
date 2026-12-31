@@ -70,6 +70,8 @@ VLC 4 reads the skin settings VLC 3 left behind, so after an update to VLC 4 it 
 
 Each skin file is drawn for one display scale. The engine picks the size for the monitor you drag VLC to. If the skin looks the wrong size after you change Settings > System > Display > Scale, run Setup again and it marks the size for the new scale.
 
+Looking for VLC's extensions (Lua add-ons, subtitle generators among them)? With a skin, VLC lists them only at the bottom of Tools > Full VLC Menu > Interface.
+
 Nocturne doesn't add the Windows media overlay that the volume and media keys bring up. The separate [vlc-win10smtc](https://github.com/spmn/vlc-win10smtc) plugin adds it to VLC 3. It's under the GPL 3 and needs the Microsoft Visual C++ runtime.
 
 ## Building from source
