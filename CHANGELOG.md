@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the engine, quitting VLC unhooks the right-click menu before it closes VLC's dialogs, as VLC's master branch now does (commit da7f89c). A menu request from the video while VLC was closing could reach dialogs that were already gone.
 - With the engine, dragging VLC to a monitor with another display scale switches to the skin size drawn for it once you let go. The window stays in the same spot, scaled to match, and playback carries on. Setup now installs all five sizes in the colors you pick into `%APPDATA%\vlc\skins\Nocturne` so the engine has them at hand, and uninstall still recognizes whichever size VLC was using last.
 - With the engine, changing skins keeps every window where it is. Before, the new skin put the windows back where they were the last time VLC closed.
 - Continue playback works with the engine. Set to Ask (VLC's default), a "Continue where you left off" button appears in the menu bar for six seconds when a half-watched file opens. Set to Always, playback starts where it stopped. VLC's skin engine never showed this, though VLC kept saving the positions.

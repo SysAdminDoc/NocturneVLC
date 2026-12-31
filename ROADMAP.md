@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 
 ## Research-Driven Additions
 
-- [ ] P1: Backport upstream's skins2 teardown order fix
-  Why: VLC 3.0.24's `Dialogs::~Dialogs` unloads Qt's dialogs provider before it removes the `intf-popupmenu` callback, so a popup request from the video thread while VLC quits can reach a provider that's already gone. The engine inherits that order.
-  Evidence: VLC commit da7f89c on master (2026-12-08), "skins2: remove the popup callback before unloading the provider". `modules/gui/skins2/src/dialogs.cpp:121-131` on 3.0.x still has the old order, and the patch leaves it alone.
-  Touches: `engine/nocturne-engine.patch` (`src/dialogs.cpp`), CHANGELOG.
-  Acceptance: the patched destructor deletes the callback before `module_unneed`, the patch round trip stays byte-identical, the DLL builds, and quitting with Ctrl+Q while a video plays leaves no new file in `%APPDATA%\vlc\crashdump` over three hidden-desktop runs.
-  Complexity: S
-
 - [ ] P1: Bring the light colors up to WCAG contrast
   Why: in the light set the playing playlist row is 2.66:1 against the list and 2.22:1 when it's also selected (text needs 4.5:1), the seek and volume track is 1.75:1, lit loop and shuffle icons are 2.90:1 and the EQ switch's off track is 1.68:1 (graphics need 3:1). The sidebar headers come in at 4.43:1 and "Nothing playing" at 4.09:1. Dark and true black pass every one of these.
   Evidence: ratios computed from `LIGHT` in `nocturne/palette.py` for the pairs `nocturne/theme.py` draws (playcolor and selcolor at line 463, tracks at 498, 572 and 584, the EQ switch at 872, the sidebar header at 406, the idle text at 484). skins2 draws a playing row's text in the play color whether or not the row is selected, on the selection color when it is (`controls/ctrl_tree.cpp:621` and 638 on 3.0.x). WCAG 2.2 SC 1.4.3 and 1.4.11.

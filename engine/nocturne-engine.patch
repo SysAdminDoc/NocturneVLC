@@ -257,10 +257,29 @@ index d4e6044..ae8d82a 100644
              {
                  msg_Err( getIntf(), "cannot resolve boolean variable: %s",
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..b2d2afc 100644
+index 465e310..77a10c1 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
-@@ -319,6 +319,24 @@ void Dialogs::showFileInfo()
+@@ -122,13 +122,14 @@ Dialogs::~Dialogs()
+ {
+     if( m_pProvider && m_pModule )
+     {
++        /* Unregister callbacks first (VLC master da7f89c): a popup request
++         * from the video thread could otherwise reach a closed provider */
++        var_DelCallback( getIntf()->obj.libvlc, "intf-popupmenu",
++                         PopupMenuCB, this );
++
+         // Detach the dialogs provider from its parent interface
+         module_unneed( m_pProvider, m_pModule );
+         vlc_object_release( m_pProvider );
+-
+-        /* Unregister callbacks */
+-        var_DelCallback( getIntf()->obj.libvlc, "intf-popupmenu",
+-                         PopupMenuCB, this );
+     }
+ }
+ 
+@@ -319,6 +320,24 @@ void Dialogs::showFileInfo()
  }
  
  
