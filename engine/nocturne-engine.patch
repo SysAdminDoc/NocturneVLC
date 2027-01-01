@@ -1587,7 +1587,7 @@ index b50f540..3cfa987 100644
      DEFINE_CALLBACK( Tooltip, Show );
  };
 diff --git a/src/vlcproc.cpp b/src/vlcproc.cpp
-index 1fc6f22..0a8e7e2 100644
+index 1fc6f22..8987581 100644
 --- a/src/vlcproc.cpp
 +++ b/src/vlcproc.cpp
 @@ -33,6 +33,8 @@
@@ -1701,7 +1701,7 @@ index 1fc6f22..0a8e7e2 100644
              var_DelCallback( pInput, "intf-event", onGenericCallback2, this );
              var_DelCallback( pInput, "bit-rate", onGenericCallback, this );
              var_DelCallback( pInput, "sample-rate", onGenericCallback, this );
-@@ -678,8 +709,334 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
+@@ -678,8 +709,352 @@ void VlcProc::on_mouse_moved_changed( vlc_object_t* p_obj, vlc_value_t newVal )
          pFscWindow->onMouseMoved();
  }
  
@@ -1807,46 +1807,62 @@ index 1fc6f22..0a8e7e2 100644
 +}
 +
 +
++void VlcProc::filterRecents( std::vector<std::string> &uris, std::vector<std::string> &times )
++{
++    // what qt-recentplay-filter matches (a case-blind search of the MRL) leaves the list, as in Qt's
++    // RecentsMRL::load, along with the time saved beside it
++    char *psz = var_InheritString( getIntf(), "qt-recentplay-filter" );
++    std::string filter( psz ? psz : "" );
++    free( psz );
++    if( filter.empty() )
++        return;
++    std::regex re;
++    try
++    {
++        re = std::regex( filter, std::regex::ECMAScript | std::regex::icase );
++    }
++    catch( const std::regex_error & )
++    {
++        // Qt reads the filter as PCRE, which hides files an ECMAScript pattern can't describe, so a filter
++        // this can't read hides everything rather than show what Qt would hide
++        msg_Warn( getIntf(), "recent media: can't read the filter %s, hiding every entry", filter.c_str() );
++        uris.clear();
++        times.clear();
++        return;
++    }
++    std::vector<std::string> keptUris, keptTimes;
++    for( size_t i = 0; i < uris.size(); i++ )
++    {
++        bool hidden = true;
++        try { hidden = std::regex_search( uris[i], re ); }
++        catch( const std::regex_error & ) { }
++        if( hidden )
++            continue;
++        keptUris.push_back( uris[i] );
++        // times can only run short at the end, so the kept ones stay beside their files
++        if( i < times.size() )
++            keptTimes.push_back( times[i] );
++    }
++    uris.swap( keptUris );
++    times.swap( keptTimes );
++}
++
++
 +std::vector<std::string> VlcProc::getRecentMedia()
 +{
 +    // Qt's Media > Open Recent Media (menus.cpp, recents.cpp): only while qt-recentplay is on, newest first,
-+    // without what qt-recentplay-filter matches (a case-blind search of the MRL)
++    // without what the filter hides
 +    std::vector<std::string> out;
 +    if( !config_FindConfig( "qt-recentplay" ) || !var_InheritBool( getIntf(), "qt-recentplay" ) )
 +        return out;
 +    std::string list, times, path;
 +    if( !readRecents( list, times, path ) )
 +        return out;
-+    std::vector<std::string> uris = iniList( list );
-+    char *psz = var_InheritString( getIntf(), "qt-recentplay-filter" );
-+    std::string filter( psz ? psz : "" );
-+    free( psz );
-+    std::regex re;
-+    bool filtered = false;
-+    if( !filter.empty() )
-+    {
-+        try
-+        {
-+            re = std::regex( filter, std::regex::ECMAScript | std::regex::icase );
-+            filtered = true;
-+        }
-+        catch( const std::regex_error & )
-+        {
-+            // an invalid QRegularExpression matches nothing, so Qt drops nothing either
-+            msg_Warn( getIntf(), "recent media: can't read the filter %s", filter.c_str() );
-+        }
-+    }
++    std::vector<std::string> uris = iniList( list ), ms = iniList( times );
++    filterRecents( uris, ms );
 +    for( size_t i = 0; i < uris.size(); i++ )
-+    {
-+        bool hidden = false;
-+        if( filtered )
-+        {
-+            try { hidden = std::regex_search( uris[i], re ); }
-+            catch( const std::regex_error & ) { }
-+        }
-+        if( !hidden && !uris[i].empty() )
++        if( !uris[i].empty() )
 +            out.push_back( uris[i] );
-+    }
 +    return out;
 +}
 +
@@ -1860,6 +1876,8 @@ index 1fc6f22..0a8e7e2 100644
 +    if( !readRecents( list, times, path ) )
 +        return;
 +    std::vector<std::string> uris = iniList( list ), ms = iniList( times );
++    // Qt offers to continue only files its filtered list holds
++    filterRecents( uris, ms );
 +    for( size_t i = 0; i < uris.size(); i++ )
 +        m_resumeTimes[uris[i]] = i < ms.size() ? strtoll( ms[i].c_str(), NULL, 10 ) : -1;
 +    msg_Dbg( getIntf(), "continue playback: %u saved times in %s", (unsigned)m_resumeTimes.size(),
@@ -2037,7 +2055,7 @@ index 1fc6f22..0a8e7e2 100644
      SET_BOOL( m_cVarRecordable, false );
      SET_BOOL( m_cVarRecording, false );
 diff --git a/src/vlcproc.hpp b/src/vlcproc.hpp
-index 76ebe1a..ab4aaba 100644
+index 76ebe1a..eb7b434 100644
 --- a/src/vlcproc.hpp
 +++ b/src/vlcproc.hpp
 @@ -25,7 +25,9 @@
@@ -2074,7 +2092,7 @@ index 76ebe1a..ab4aaba 100644
      void setFullscreenVar( bool );
  
      /// Indicate whether the embedded video output is currently used
-@@ -165,6 +177,30 @@ private:
+@@ -165,6 +177,32 @@ private:
      /// Vout thread
      vout_thread_t *m_pVout;
  
@@ -2088,6 +2106,8 @@ index 76ebe1a..ab4aaba 100644
 +    OSTimer *m_pResumeTimer;
 +    void loadResumeTimes();
 +    void checkResume( input_thread_t *pInput );
++    /// Nocturne: drop the recents (and their saved times) qt-recentplay-filter hides
++    void filterRecents( std::vector<std::string> &uris, std::vector<std::string> &times );
 +    void saveResumeTime( input_thread_t *pInput );
 +    void hideResume();
 +    DEFINE_CALLBACK( VlcProc, ResumeHide )
