@@ -1289,7 +1289,7 @@ index 69bbf0f..c6af4a0 100644
      add_submodule ()
          set_capability( "vout window", 51 )
 diff --git a/src/theme.cpp b/src/theme.cpp
-index 710047e..b175dcf 100644
+index 710047e..bf765e5 100644
 --- a/src/theme.cpp
 +++ b/src/theme.cpp
 @@ -24,6 +24,8 @@
@@ -1427,7 +1427,7 @@ index 710047e..b175dcf 100644
  {
      msg_Dbg( getIntf(), "saving theme configuration");
  
-@@ -195,16 +260,33 @@ void Theme::saveConfig()
+@@ -195,16 +260,34 @@ void Theme::saveConfig()
              }
          }
  
@@ -1442,7 +1442,8 @@ index 710047e..b175dcf 100644
 +            width = r.getWidth();
 +            height = r.getHeight();
 +        }
-+        else if( sizeScale != 1.0 )
++        // a maximized window's restore size is in the old build's pixels too
++        if( sizeScale != 1.0 )
 +        {
 +            width = (int)( width * sizeScale + 0.5 );
 +            height = (int)( height * sizeScale + 0.5 );
