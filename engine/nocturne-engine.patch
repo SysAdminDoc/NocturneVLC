@@ -1050,10 +1050,24 @@ index ce02aad..fd38a53 100644
      OSPopup( intf_thread_t *pIntf ): SkinObject( pIntf ) { }
  };
 diff --git a/src/popup.cpp b/src/popup.cpp
-index 1001f3f..0e01c88 100644
+index 1001f3f..2fe26fd 100644
 --- a/src/popup.cpp
 +++ b/src/popup.cpp
-@@ -58,7 +58,17 @@ void Popup::hide()
+@@ -40,6 +40,13 @@ Popup::Popup( intf_thread_t *pIntf, WindowManager &rWindowManager )
+ }
+ 
+ 
++Popup::~Popup()
++{
++    // Nocturne: free the OS menu too, or every skin change and DPI reload leaks one per popup
++    delete m_pOsPopup;
++}
++
++
+ void Popup::show( int xPos, int yPos )
+ {
+     // Notify that we are the active popup menu, so that the window which
+@@ -58,7 +65,17 @@ void Popup::hide()
  
  void Popup::addItem( const std::string &rLabel, CmdGeneric &rCmd, int pos )
  {
@@ -1072,7 +1086,7 @@ index 1001f3f..0e01c88 100644
      m_actions[pos] = &rCmd;
  }
  
-@@ -72,6 +82,8 @@ void Popup::addSeparator( int pos )
+@@ -72,6 +89,8 @@ void Popup::addSeparator( int pos )
  
  void Popup::handleEvent( const EvtMenu &rEvent )
  {
@@ -1081,6 +1095,19 @@ index 1001f3f..0e01c88 100644
      unsigned int n = m_pOsPopup->getPosFromId( rEvent.getItemId() );
      if( (n < m_actions.size()) && m_actions[n] )
      {
+diff --git a/src/popup.hpp b/src/popup.hpp
+index 17984cb..3407c7f 100644
+--- a/src/popup.hpp
++++ b/src/popup.hpp
+@@ -41,7 +41,7 @@ class Popup: public SkinObject
+ {
+ public:
+     Popup( intf_thread_t *pIntf, WindowManager &rWindowManager );
+-    virtual ~Popup() { }
++    virtual ~Popup();
+ 
+     void show( int xPos, int yPos );
+     void hide();
 diff --git a/src/skin_main.cpp b/src/skin_main.cpp
 index 69bbf0f..c6af4a0 100644
 --- a/src/skin_main.cpp
@@ -2320,7 +2347,7 @@ index 7a85703..78bf5f6 100644
      std::string formatTime( int seconds, bool bShortFormat ) const;
      /// Return true when there is a non-null input and its position is not 0.0.
 diff --git a/win32/win32_factory.cpp b/win32/win32_factory.cpp
-index a144d62..0f30274 100644
+index a144d62..8e68aae 100644
 --- a/win32/win32_factory.cpp
 +++ b/win32/win32_factory.cpp
 @@ -67,6 +67,11 @@ LRESULT CALLBACK Win32Factory::Win32Proc( HWND hwnd, UINT uMsg,
@@ -2335,7 +2362,27 @@ index a144d62..0f30274 100644
      if( hwnd == pFactory->getParentWindow() )
      {
          if( uMsg == WM_SYSCOMMAND )
-@@ -409,6 +414,34 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
+@@ -355,6 +360,19 @@ OSTooltip *Win32Factory::createOSTooltip()
+ }
+ 
+ 
++HWND Win32Factory::getLiveWindow( HWND hPreferred )
++{
++    // destroyed skin windows stay in m_windowMap with a NULL window
++    std::map<HWND, GenericWindow*>::const_iterator it = m_windowMap.find( hPreferred );
++    if( it != m_windowMap.end() && it->second && IsWindow( hPreferred ) )
++        return hPreferred;
++    for( it = m_windowMap.begin(); it != m_windowMap.end(); ++it )
++        if( it->second && IsWindow( it->first ) )
++            return it->first;
++    return hPreferred;
++}
++
++
+ OSPopup *Win32Factory::createOSPopup()
+ {
+     // XXX FIXME: this way of getting the handle really sucks!
+@@ -409,6 +427,34 @@ void Win32Factory::getMonitorInfo( const GenericWindow &rWindow,
  }
  
  
@@ -2370,7 +2417,7 @@ index a144d62..0f30274 100644
  void Win32Factory::getMonitorInfo( int numScreen, int* p_x, int* p_y,
                                     int* p_width, int* p_height ) const
  {
-@@ -450,6 +483,17 @@ SkinsRect Win32Factory::getWorkArea() const
+@@ -450,6 +496,17 @@ SkinsRect Win32Factory::getWorkArea() const
  }
  
  
@@ -2389,7 +2436,7 @@ index a144d62..0f30274 100644
  {
      POINT mousePos;
 diff --git a/win32/win32_factory.hpp b/win32/win32_factory.hpp
-index 62cd20a..2881dcb 100644
+index 62cd20a..ca30908 100644
 --- a/win32/win32_factory.hpp
 +++ b/win32/win32_factory.hpp
 @@ -112,6 +112,15 @@ public:
@@ -2408,6 +2455,17 @@ index 62cd20a..2881dcb 100644
      /// Get the position of the mouse
      virtual void getMousePos( int &rXPos, int &rYPos ) const;
  
+@@ -126,6 +135,10 @@ public:
+ 
+     HWND getParentWindow() { return m_hParentWindow; }
+ 
++    /// Nocturne: hPreferred while it's a live skin window, else another live one (menus need a skin window
++    /// as their owner, since only those pass the menu's command on to the popup)
++    HWND getLiveWindow( HWND hPreferred );
++
+     /// Callback function (Windows Procedure)
+     static LRESULT CALLBACK Win32Proc( HWND hwnd, UINT uMsg,
+                                        WPARAM wParam, LPARAM lParam );
 diff --git a/win32/win32_loop.cpp b/win32/win32_loop.cpp
 index bbae954..6da1aca 100644
 --- a/win32/win32_loop.cpp
@@ -2560,7 +2618,7 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..9495b8a 100644
+index f508b58..eaefcce 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
 @@ -25,14 +25,191 @@
@@ -2777,7 +2835,7 @@ index f508b58..9495b8a 100644
  }
  
  
-@@ -49,14 +240,298 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +240,302 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -2788,6 +2846,10 @@ index f508b58..9495b8a 100644
  
  void Win32Popup::show( int xPos, int yPos )
  {
++    // Nocturne: the window this popup got when the theme was built can be gone after a skin change (the old
++    // theme's windows still exist while the new one builds), and a dead owner shows no menu at all
++    Win32Factory *pFactory = (Win32Factory *)OSFactory::instance( getIntf() );
++    m_hWnd = pFactory->getLiveWindow( m_hWnd );
 +    // the border hook darkens only this menu's windows, and only when this menu is dark
 +    s_darkMenus = m_dark;
 +    // before measuring: the new entries get measured at the menu's DPI anyway
@@ -3076,7 +3138,7 @@ index f508b58..9495b8a 100644
  }
  
  
-@@ -72,12 +547,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +551,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
      menuItem.cbSize = sizeof( MENUITEMINFO );
  //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
@@ -3095,7 +3157,7 @@ index f508b58..9495b8a 100644
  }
  
  
-@@ -87,19 +565,147 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +569,147 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
