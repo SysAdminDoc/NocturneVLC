@@ -643,7 +643,7 @@ index 8bfef6f..c27a0d6 100644
  
  #endif
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..80833f7 100644
+index 465e310..119fd11 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
 @@ -30,6 +30,7 @@
@@ -654,7 +654,7 @@ index 465e310..80833f7 100644
  #include <vlc_modules.h>
  #include <vlc_url.h>
  
-@@ -99,6 +100,33 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
+@@ -99,6 +100,44 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
  }
  
  
@@ -668,6 +668,17 @@ index 465e310..80833f7 100644
 +    if( !pInput )
 +    {
 +        msg_Warn( pIntf, "subtitle file: nothing is playing" );
++        return;
++    }
++    // the dialog stays open as long as the user likes: never attach the file to the next one in the playlist
++    char *psz_now = input_item_GetURI( input_GetItem( pInput ) );
++    bool same = psz_now && pIntf->p_sys->p_dialogs &&
++                pIntf->p_sys->p_dialogs->m_subtitleFor == psz_now;
++    free( psz_now );
++    if( !same )
++    {
++        msg_Warn( pIntf, "subtitle file: another file plays now, not adding it" );
++        vlc_object_release( pInput );
 +        return;
 +    }
 +    for( int i = 0; i < pArg->i_results; i++ )
@@ -688,7 +699,7 @@ index 465e310..80833f7 100644
  /// Callback called when the popup menu is requested
  static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
                          vlc_value_t old_val, vlc_value_t new_val, void *param )
-@@ -122,13 +150,14 @@ Dialogs::~Dialogs()
+@@ -122,13 +161,14 @@ Dialogs::~Dialogs()
  {
      if( m_pProvider && m_pModule )
      {
@@ -707,7 +718,7 @@ index 465e310..80833f7 100644
      }
  }
  
-@@ -319,6 +348,51 @@ void Dialogs::showFileInfo()
+@@ -319,6 +359,54 @@ void Dialogs::showFileInfo()
  }
  
  
@@ -748,6 +759,9 @@ index 465e310..80833f7 100644
 +        msg_Dbg( getIntf(), "subtitle file: nothing is playing" );
 +        return;
 +    }
++    char *psz_uri = input_item_GetURI( input_GetItem( pInput ) );
++    m_subtitleFor = psz_uri ? psz_uri : "";
++    free( psz_uri );
 +    vlc_object_release( pInput );
 +    showFileGeneric( _("Open subtitles..."),
 +                     std::string( _("Subtitle files") ) + " |" EXTENSIONS_SUBTITLE "|" +
@@ -760,7 +774,7 @@ index 465e310..80833f7 100644
  {
      if( m_pProvider && m_pProvider->pf_show_dialog )
 diff --git a/src/dialogs.hpp b/src/dialogs.hpp
-index 1a65c04..4145a85 100644
+index 1a65c04..7b11446 100644
 --- a/src/dialogs.hpp
 +++ b/src/dialogs.hpp
 @@ -83,6 +83,18 @@ public:
@@ -782,12 +796,15 @@ index 1a65c04..4145a85 100644
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
-@@ -133,6 +145,9 @@ private:
+@@ -133,6 +145,12 @@ private:
      /// Callback for the Save Playlist dialog
      static void showPlaylistSaveCB( intf_dialog_args_t *pArg );
  
 +    /// Nocturne: callback of the Add Subtitle File dialog
 +    static void showSubtitleCB( intf_dialog_args_t *pArg );
++
++    /// Nocturne: the URI of what played when Add Subtitle File opened
++    std::string m_subtitleFor;
 +
      /// Dialogs provider module
      intf_thread_t *m_pProvider;
@@ -2543,7 +2560,7 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..ea2ec39 100644
+index f508b58..9495b8a 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
 @@ -25,14 +25,191 @@
@@ -2760,7 +2777,7 @@ index f508b58..ea2ec39 100644
  }
  
  
-@@ -49,14 +240,283 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +240,298 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -3028,8 +3045,23 @@ index f508b58..ea2ec39 100644
 +        input_thread_t *pInput = playlist_CurrentInput( getPL() );
 +        if( pInput )
 +        {
-+            var_SetInteger( pInput, "spu-es", track );
-+            msg_Dbg( getIntf(), "subtitle tracks: picked %lld", (long long)track );
++            // the next file may have started while the menu was open, and an id it doesn't have turns off
++            // its audio and video too (es_out unselects every stream for an unknown id)
++            bool offered = false;
++            vlc_value_t val, text;
++            if( var_Change( pInput, "spu-es", VLC_VAR_GETCHOICES, &val, &text ) == VLC_SUCCESS )
++            {
++                for( int i = 0; i < val.p_list->i_count && !offered; i++ )
++                    offered = val.p_list->p_values[i].i_int == track;
++                var_FreeList( &val, &text );
++            }
++            if( offered )
++            {
++                var_SetInteger( pInput, "spu-es", track );
++                msg_Dbg( getIntf(), "subtitle tracks: picked %lld", (long long)track );
++            }
++            else
++                msg_Dbg( getIntf(), "subtitle tracks: %lld is gone, ignored", (long long)track );
 +            vlc_object_release( pInput );
 +        }
 +        return true;
@@ -3044,7 +3076,7 @@ index f508b58..ea2ec39 100644
  }
  
  
-@@ -72,12 +532,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +547,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
      menuItem.cbSize = sizeof( MENUITEMINFO );
  //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
@@ -3063,7 +3095,7 @@ index f508b58..ea2ec39 100644
  }
  
  
-@@ -87,19 +550,147 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +565,147 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
