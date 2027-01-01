@@ -728,7 +728,7 @@ begin
      (CompareText(ExtractFileDir(Value), ExtractFileDir(Skin)) = 0));
 end;
 
-procedure RestoreSkin; forward;
+procedure RestoreSkin(OwnInterface: Boolean); forward;
 procedure RestoreDarkMode; forward;
 
 procedure ApplySkin;
@@ -740,7 +740,7 @@ begin
   if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and (CompareText(OldDir, VlcDir) <> 0) then
   begin
     Log('Moving from the VLC settings in ' + OldDir);
-    RestoreSkin;
+    RestoreSkin(False);
     RestoreDarkMode;
     RegDeleteValue(HKCU, RegKey, 'PrevIntf');
     RegDeleteValue(HKCU, RegKey, 'PrevSkin');
@@ -820,7 +820,9 @@ begin
       'pick it in VLC under Tools > Preferences > Use custom skin.', mbError, MB_OK, IDOK);
 end;
 
-procedure RestoreSkin;
+{ OwnInterface: VLC opens its own interface even when the one saved before Nocturne was another skin (VLC 4,
+  whose skin engine plays video in a window of its own); that skin stays saved as the one to use }
+procedure RestoreSkin(OwnInterface: Boolean);
 var
   Dir, Skin, PrevIntf, PrevSkin, RcPath, Text: String;
 begin
@@ -844,6 +846,11 @@ begin
   begin
     if PrevIntf = '' then
       PrevIntf := '#intf=';
+    if OwnInterface and (Pos('skins', Lowercase(LineValue(PrevIntf))) > 0) then
+    begin
+      Log('VLC used a skin before Nocturne too (' + PrevIntf + '); it opens its own interface instead');
+      PrevIntf := '#intf=';
+    end;
     Text := RestoreKeyLine(Text, 'intf', PrevIntf, IntfLine);
   end;
   if WriteText(RcPath, Text) then
@@ -1061,7 +1068,7 @@ begin
       { an earlier install for VLC 3 may have set the skin in this folder; put VLC's own interface back so
         VLC 4 opens. Nocturne set up in another folder (a VLC 3 next to this VLC 4) stays as it is. }
       if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and (CompareText(OldDir, VlcDir) = 0) then
-        RestoreSkin;
+        RestoreSkin(True);
     end
     else
       ApplySkin;
@@ -1092,7 +1099,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
   begin
-    RestoreSkin;
+    RestoreSkin(False);
     RestoreDarkMode;
     RemovePluginPath;
   end;
