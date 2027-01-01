@@ -59,6 +59,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Acceptance: `tools/release.py` builds Setup with ISCC 7, the dark wizard still renders, an install, upgrade and uninstall round trip leaves `vlcrc` and `vlc-qt-interface.ini` identical apart from the managed keys, and "Start VLC" plays a file from a normal folder and one reached through a junction.
   Complexity: S
   Research 2026-12-31: Inno Setup's main branch merged the fix on 2026-12-20 (PR #653, for 7.2). A program started from the last page now comes from a second Setup process and never inherits RedirectionGuard. The same change means "If you were using the [Code] section to pass environment variables to a process started as the original user, then this no longer works", and `AddPluginPath` relies on exactly that so "Start VLC" loads the engine. 7.2.0-preview-1 (2026-11-23) predates the merge.
+  Research 2027-01-01: the build PC's "Inno Setup 6" folder holds 6.7.4 (with 7.1.1 installed beside it), and the 0.0.5 Setup carries "Inno Setup Setup Data (6.7.0)", so RedirectionGuard already ships and the "stay on 6.6" premise no longer holds. The new P1 item in ROADMAP.md turns it off for this per-user Setup. With `RedirectionGuard=no`, 7.2 never starts the second Setup process either (it does that only when RedirectionGuard is on), so once that item lands neither problem above stands in the way of moving to 7.1.1 now. 7.2.0 is still a preview (2026-11-23) on 2027-01-01.
   Blocked: a held decision with the recommendation in the item, and 7.2.0 isn't final.
   Recommendation: move to 7.2.0 once it's final, and in the same change start VLC from the last page through a route that sees the new `VLC_PLUGIN_PATH` (Explorer after the environment broadcast, for one), then check for `nocturne` log lines after a first install. Stay on 6.6 until then.
 
@@ -68,6 +69,7 @@ Items that need something from outside the code: a release that hasn't happened,
   Touches: `tools/build_engine.py` (`VLC_VERSION` and SHA-256), `engine/README.md`, `NOTICE`.
   Acceptance: the patch applies cleanly to 3.0.25, the DLL loads in VLC 3.0.25, and the source archive carries the new tarball.
   Complexity: S
+  Research 2027-01-01: still no tag, and the branch head (2026-12-27) touches no skins2 file. The branch updated its bundled libarchive from 3.8.9 to 3.8.11 on 2026-11-30 ("Includes some security fixes"), and VLC unpacks skins with it, so when 3.0.25 ships, raise Setup's old-VLC warning to 3.0.25 in the same change.
   Blocked: VLC hasn't tagged 3.0.25 (tags still end at 3.0.24 on 2026-12-31; the 3.0.x head from 2026-12-26 has no skins2 change).
   Recommendation: rebase the day the tag appears; the patch touches no file 3.0.25 is expected to change.
 
@@ -104,5 +106,6 @@ Items that need something from outside the code: a release that hasn't happened,
   Touches: `tools/build_engine.py` (FreeType version, SHA-256 and signature), `NOTICE`, `engine/README.md`.
   Acceptance: the engine builds and loads on 2.15.1, glyph fallback still draws CJK titles, and the source archive carries the new tarball.
   Complexity: S
+  Research 2027-01-01: still untagged, and master added "[cache] Avoid SIGSEGV under memory pressure." and a source buffer check in `FT_Bitmap_Convert` since.
   Blocked: FreeType hasn't tagged 2.15.1 (checked 2026-12-31).
   Recommendation: rebuild the day it's tagged; fallback is applying the two commits to the pinned 2.15.0 source if a CVE names either before then.
