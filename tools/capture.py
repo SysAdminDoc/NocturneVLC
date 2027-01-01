@@ -27,6 +27,9 @@ The private desktop keeps the app off the user's screen. Optional environment va
                             dialog:Title|text   (waits for a window whose title holds Title, puts text in
                                                  its first text box and clicks its default button; a file
                                                  dialog's name box and Open)
+                            dpi:N   (sends WM_DPICHANGED with dpi N to the biggest window, as Windows does
+                                     after a drag to a monitor with another scale; 240 is 250%. The suggested
+                                     rectangle is the window's own, scaled)
                             noleave   (hooks the biggest window's thread so it never gets WM_MOUSELEAVE, which
                                        Windows sends after every posted move because the real pointer is
                                        elsewhere; without it hover states and tooltips vanish at once. Builds
@@ -233,6 +236,8 @@ def client_lparam(hwnd, sx, sy):
 
 
 user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPCWSTR]
+user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM, wintypes.UINT,
+                                       wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
 user32.GetDlgItem.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.GetDlgItem.restype = wintypes.HWND
 
@@ -285,6 +290,18 @@ def run_step(step):
         snap(arg + '_')
     elif kind == 'noleave':
         noleave(biggest())
+    elif kind == 'dpi':
+        dpi = int(arg)
+        hwnd = biggest()
+        x, y, w, h = rect(hwnd)
+        old = user32.GetDpiForWindow(hwnd) or 96
+        suggested = wintypes.RECT(x, y, x + w * dpi // old, y + h * dpi // old)
+        result = ctypes.c_size_t()
+        # sent, not posted: Windows only delivers WM_DPICHANGED's rectangle pointer through SendMessage
+        if not user32.SendMessageTimeoutW(hwnd, 0x02E0, (dpi << 16) | dpi, ctypes.addressof(suggested),
+                                          0x0002, 3000, ctypes.byref(result)):  # SMTO_ABORTIFHUNG
+            raise StepFailed(f'WM_DPICHANGED not delivered ({ctypes.get_last_error()})')
+        time.sleep(0.6)
     elif kind == 'rect':
         hwnd = biggest()
         cls = ctypes.create_unicode_buffer(256); user32.GetClassNameW(hwnd, cls, 256)
