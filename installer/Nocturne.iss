@@ -68,8 +68,7 @@ FinishedLabel=VLC opens with the Nocturne skin from now on.%n%nTo go back to VLC
 [InstallDelete]
 ; v0.0.3 credited FreeType under the FTL; the engine takes its GPL 2 option now (FreeType-LICENSE.txt)
 Type: files; Name: "{app}\FreeType-FTL.txt"
-; v0.0.4 and earlier copied one size here; all of them live in skins\Nocturne now
-Type: files; Name: "{code:SkinsDir}\Nocturne.vlt"
+; skins\Nocturne.vlt from v0.0.4 and earlier goes in [Code] (RemoveLegacySkin), once vlcrc no longer points at it
 
 [Files]
 ; every size of the chosen colors, so the engine can load the one for the monitor VLC is on
@@ -1024,6 +1023,28 @@ begin
     Log('No plugins.dat was written; VLC scans the engine folder instead');
 end;
 
+{ v0.0.4 and earlier copied one size to skins\Nocturne.vlt; all of them live in skins\Nocturne now. It goes
+  only once vlcrc points elsewhere: when vlcrc couldn't be saved, VLC would otherwise open a deleted skin. }
+procedure RemoveLegacySkin;
+var
+  Legacy, Text: String;
+begin
+  Legacy := SkinsDir('') + '\Nocturne.vlt';
+  if not FileExists(Legacy) then
+    Exit;
+  if FileExists(VlcDir + '\vlcrc') and
+     (not ReadText(VlcDir + '\vlcrc', Text) or
+      (CompareText(LineValue(GetKeyLine(Text, 'skins2-last')), Legacy) = 0)) then
+  begin
+    Log('VLC may still open ' + Legacy + ', so it stays');
+    Exit;
+  end;
+  if DeleteFile(Legacy) then
+    Log('Removed ' + Legacy + ' (the skin lives in ' + SkinsDir('') + '\Nocturne now)')
+  else
+    Log('Could not remove ' + Legacy);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   OldDir: String;
@@ -1044,6 +1065,7 @@ begin
     end
     else
       ApplySkin;
+    RemoveLegacySkin;
     if EngineOn then
     begin
       AddPluginPath;
