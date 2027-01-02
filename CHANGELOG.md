@@ -19,6 +19,7 @@
 - With the engine, the playlist shows only what's in it. The "Media Library" row at the end and the "Playlist" row in an empty playlist are gone, as in VLC's standard playlist.
 - `tools/capture.py` takes `dclick:x,y` steps. Windows only turns real input into a double-click, so the step posts the second click as one.
 - With the engine, each playlist row shows the item's length at the right, as VLC's standard playlist does. Files VLC hasn't read yet get theirs as it reads them.
+- With the engine, Winamp 2 skins (.wsz) load when their files are named in capitals, as most are. VLC's skin engine looked for `main.bmp` exactly and gave up on `MAIN.BMP`. Loading one no longer crashes VLC either, which VLC's own skin engine does as soon as it gets that far.
 
 ## v0.0.5 - 2026-12-31
 

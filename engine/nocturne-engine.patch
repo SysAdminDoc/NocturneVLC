@@ -1113,6 +1113,54 @@ index 1a65c04..3d670bb 100644
  };
  
  
+diff --git a/src/file_bitmap.cpp b/src/file_bitmap.cpp
+index 5eddb67..636071a 100644
+--- a/src/file_bitmap.cpp
++++ b/src/file_bitmap.cpp
+@@ -26,6 +26,7 @@
+ # include "config.h"
+ #endif
+ 
++#include <ctype.h>
+ #include <vlc_common.h>
+ #include <vlc_image.h>
+ #include <vlc_url.h>
+@@ -52,9 +53,26 @@ FileBitmap::FileBitmap( intf_thread_t *pIntf, image_handler_t *pImageHandler,
+         free( psz_uri );
+     }
+ 
++    /* Nocturne: when an image differs from the last one only in size, VLC's image handler reuses its
++     * converter and copies the decoder's output format into it whole (src/misc/image.c, "on-the-fly size
++     * changes"), palette pointer included, so deleting the handler frees an 8-bit image's palette twice:
++     * heap corruption once a Winamp 2 skin's second BMP has loaded. A reused decoder also keeps the first
++     * image's palette. PNG never decodes to a palette (the png module expands it), so it keeps the shared
++     * handler; any other image gets a handler of its own. */
++    image_handler_t *pOwnHandler = NULL;
++    std::string ext = fileName.size() > 4 ? fileName.substr( fileName.size() - 4 ) : std::string();
++    for( size_t i = 0; i < ext.size(); i++ )
++        ext[i] = tolower( (unsigned char)ext[i] );
++    if( ext != ".png" && ( pOwnHandler = image_HandlerCreate( pIntf ) ) != NULL )
++        pImageHandler = pOwnHandler;
++
+     pPic = image_ReadUrl( pImageHandler, fileName.c_str(), &fmt_in, &fmt_out );
+     if( !pPic )
++    {
++        if( pOwnHandler )
++            image_HandlerDelete( pOwnHandler );
+         return;
++    }
+ 
+     m_width = fmt_out.i_width;
+     m_height = fmt_out.i_height;
+@@ -91,6 +109,8 @@ FileBitmap::FileBitmap( intf_thread_t *pIntf, image_handler_t *pImageHandler,
+     }
+ 
+     picture_Release( pPic );
++    if( pOwnHandler )
++        image_HandlerDelete( pOwnHandler );
+     return;
+ }
+ 
 diff --git a/src/fsc_window.cpp b/src/fsc_window.cpp
 index 00955cc..cfbfe13 100644
 --- a/src/fsc_window.cpp
@@ -1885,7 +1933,7 @@ index f1c65f5..b8fea7d 100644
  
      /// Store the bitmaps by ID
 diff --git a/src/theme_loader.cpp b/src/theme_loader.cpp
-index 53fea53..7fb4d5b 100644
+index 53fea53..bc488e9 100644
 --- a/src/theme_loader.cpp
 +++ b/src/theme_loader.cpp
 @@ -109,13 +109,20 @@ bool ThemeLoader::load( const std::string &fileName )
@@ -2049,6 +2097,21 @@ index 53fea53..7fb4d5b 100644
      stream_t* stream = input.get();
      if( vlc_stream_directory_Attach( &stream, NULL ) )
      {
+@@ -425,8 +548,13 @@ bool ThemeLoader::findFile( const std::string &rootDir, const std::string &rFile
+             }
+             else
+             {
+-                // Found the theme file?
++                // Found the theme file? Windows file names ignore case, and most Winamp 2 skins spell
++                // theirs MAIN.BMP
++#if defined( _WIN32 )
++                if( !strcasecmp( rFileName.c_str(), pszDirContent ) )
++#else
+                 if( rFileName == std::string( pszDirContent ) )
++#endif
+                 {
+                     themeFilePath = newURI;
+                     closedir( pCurrDir );
 diff --git a/src/theme_loader.hpp b/src/theme_loader.hpp
 index 76f48c1..bf7b125 100644
 --- a/src/theme_loader.hpp
