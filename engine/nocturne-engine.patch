@@ -295,7 +295,7 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/controls/ctrl_tree.cpp b/controls/ctrl_tree.cpp
-index f851a25..3b81122 100644
+index f851a25..a7db5c8 100644
 --- a/controls/ctrl_tree.cpp
 +++ b/controls/ctrl_tree.cpp
 @@ -74,6 +74,21 @@ CtrlTree::CtrlTree( intf_thread_t *pIntf,
@@ -369,7 +369,20 @@ index f851a25..3b81122 100644
          m_firstPos = getFirstFromSlider();
  
          makeImage();
-@@ -637,10 +671,23 @@ void CtrlTree::makeImage()
+@@ -513,7 +547,11 @@ void CtrlTree::handleEvent( EvtGeneric &rEvent )
+     {
+         EvtDragDrop& evt = static_cast<EvtDragDrop&>(rEvent);
+         Playtree& rPlaytree = static_cast<Playtree&>(m_rTree);
+-        VarTree& item = ( m_itOver != m_rTree.end() ) ? *m_itOver : m_rTree;
++        // Nocturne: the row under the drop point, found as drag:over finds it; a row deleted since the last
++        // drag:over clears m_itOver, and the drop still goes where it was pointed
++        const Position *pos = getPosition();
++        Iterator it = findItemAtPos( ( evt.getYPos() - pos->getTop() ) / itemHeight() );
++        VarTree& item = ( it != m_rTree.end() ) ? *it : m_rTree;
+         rPlaytree.insertItems( item, evt.getFiles(), false );
+         m_itOver = m_rTree.end();
+         needRefresh = true;
+@@ -637,10 +675,23 @@ void CtrlTree::makeImage()
          {
              uint32_t color = it->isPlaying() ? m_playColor : m_fgColor;
              int depth = m_flat ? 1 : it->depth();
@@ -394,7 +407,7 @@ index f851a25..3b81122 100644
                  return;
              }
              if( it->size() )
-@@ -656,6 +703,7 @@ void CtrlTree::makeImage()
+@@ -656,6 +707,7 @@ void CtrlTree::makeImage()
                  if( yPos2 >= height )
                  {
                      delete pText;
@@ -402,7 +415,7 @@ index f851a25..3b81122 100644
                      break;
                  }
                  // Draw the icon in front of the text
-@@ -669,6 +717,7 @@ void CtrlTree::makeImage()
+@@ -669,6 +721,7 @@ void CtrlTree::makeImage()
              if( yPos >= height )
              {
                  delete pText;
@@ -410,7 +423,7 @@ index f851a25..3b81122 100644
                  break;
              }
  
-@@ -683,6 +732,14 @@ void CtrlTree::makeImage()
+@@ -683,6 +736,14 @@ void CtrlTree::makeImage()
              m_pImage->drawBitmap( *pText, 0, ySrc, bitmapWidth * depth, yPos,
                                    pText->getWidth(),
                                    lineHeight, true );
