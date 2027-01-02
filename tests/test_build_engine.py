@@ -67,7 +67,7 @@ def test_arm64_build_uses_the_aarch64_tools_its_own_folder_and_an_x64_host_compi
     folder = tmp_path / "llvm-mingw-ucrt"
     (folder / "bin").mkdir(parents=True)
     names = [f"aarch64-w64-mingw32-{n}" for n in ("gcc", "g++", "dlltool", "ar", "windres")]
-    for name in names + ["x86_64-w64-mingw32-gcc", "cmake", "ninja"]:
+    for name in names + ["x86_64-w64-mingw32-gcc", "gcc", "cmake", "ninja"]:  # gcc.exe's target isn't fixed
         (folder / "bin" / f"{name}.exe").touch(mode=0o755)
     monkeypatch.setenv("PATH", str(folder / "bin"))
     tc = build_engine.find_toolchain(tmp_path / "missing", str(folder), "arm64")

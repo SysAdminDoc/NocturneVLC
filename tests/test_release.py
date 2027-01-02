@@ -61,6 +61,12 @@ def test_toolchain_and_jobs_reach_the_engine_build(monkeypatch, tmp_path):
     assert seen == {"jobs": 4, "toolchain": "C:/llvm-mingw", "arch": "x64", "also": ""}
     with pytest.raises(SystemExit, match="--arm64-toolchain"):  # a release names the ARM64 toolchain or opts out
         release.main([])
+    seen.clear()
+    with pytest.raises(SystemExit, match="not both"):
+        release.main(["--arm64-toolchain", "C:/llvm-mingw-ucrt", "--no-arm64"])
+    with pytest.raises(SystemExit, match="same folder"):  # build/engine-llvm-arm64 for both
+        release.main(["--arm64-toolchain", "C:/tools/llvm", "--toolchain", "C:/tools/llvm-arm64"])
+    assert seen == {}
 
 
 def test_the_arm64_engine_is_built_first_and_named_in_the_source_and_setup(monkeypatch, tmp_path):

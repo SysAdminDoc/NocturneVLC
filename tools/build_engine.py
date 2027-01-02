@@ -105,6 +105,16 @@ class Toolchain:
         return self.work / "out"
 
 
+def work_dir(folder: str | None, arch: str = "x64") -> Path:
+    """The build folder: build/engine for MSYS2, build/engine-<toolchain folder> for another toolchain, with
+    -arm64 added for an ARM64 build."""
+    base = Path(folder).absolute() if folder else None
+    if base is not None and base.name.lower() == "bin":
+        base = base.parent
+    work = ROOT / "build" / f"engine-{base.name}" if base is not None else WORK
+    return work.with_name(work.name + "-arm64") if arch == "arm64" else work
+
+
 def find_toolchain(root: Path, folder: str | None, arch: str = "x64") -> Toolchain:
     if arch == "arm64" and not folder:
         raise SystemExit("--arch arm64 needs --toolchain with llvm-mingw's ucrt build (see engine/README.md).")
@@ -113,9 +123,7 @@ def find_toolchain(root: Path, folder: str | None, arch: str = "x64") -> Toolcha
     if folder and base.name.lower() == "bin":
         base = base.parent  # the build folder and the license lookup go by the toolchain's own folder
     bin_ = base / "bin" if not folder or (base / "bin").is_dir() else base
-    work = ROOT / "build" / f"engine-{base.name}" if folder else WORK
-    if arch == "arm64":
-        work = work.with_name(work.name + "-arm64")
+    work = work_dir(folder, arch)
 
     def build_tool(name: str) -> Path:
         # Prefer the selected toolchain, then PATH, then the original MSYS2 tools.
@@ -128,7 +136,7 @@ def find_toolchain(root: Path, folder: str | None, arch: str = "x64") -> Toolcha
     def has(prefix: str, names: tuple[str, ...]) -> bool:
         return all((bin_ / f"{prefix}{n}.exe").is_file() for n in names)
 
-    hosts = [p for p in ("", "x86_64-w64-mingw32-") if has(p, ("gcc",))]
+    hosts = [p for p in ("x86_64-w64-mingw32-", "") if has(p, ("gcc",))]
     targets = ("", "x86_64-w64-mingw32-") if arch == "x64" else (f"{ARCHES[arch][0]}-",)
     for prefix in targets:
         if has(prefix, ("gcc", "g++", "dlltool", "ar", "windres")) and hosts:

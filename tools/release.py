@@ -176,6 +176,11 @@ def main(argv: list[str] | None = None) -> int:
     if not args.arm64_toolchain and not args.no_arm64:
         raise SystemExit("Pass --arm64-toolchain <llvm-mingw ucrt folder> for the ARM64 engine, or --no-arm64 "
                          "to leave it out.")
+    if args.arm64_toolchain and args.no_arm64:
+        raise SystemExit("Pass --arm64-toolchain or --no-arm64, not both.")
+    if args.arm64_toolchain and (build_engine.work_dir(args.arm64_toolchain, "arm64")
+                                 == build_engine.work_dir(args.toolchain, "x64")):
+        raise SystemExit("The x64 and ARM64 toolchain folders would build in the same folder. Rename one of them.")
     iscc = checked_iscc()
     jobs = max(1, args.jobs)
     arm = build_engine.build(jobs, args.arm64_toolchain, "arm64") if args.arm64_toolchain else None
