@@ -155,6 +155,8 @@ class Build:
         self._font("f_time_big", "NocturneTime-Medium.ttf", time_bytes, P(13))
         # "--:--" before anything plays: Inter's own spacing, since the tabular copy spaces dashes out
         self._font("f_time_ph", "Inter-Medium.ttf", src(UI_MEDIUM), self.sz_time)
+        # tooltips: the engine looks this id up once the fonts exist; VLC's own skin engine never reads it
+        self._font("engine.tooltipfont", "Inter-Medium.ttf", src(UI_MEDIUM), self.sz_time)
         row_bytes, asc, desc = F.row_font(UI, self.sz_row, self.ROW)
         got = F.metrics_px(row_bytes, self.sz_row)
         assert got == (asc, desc), (got, asc, desc)
@@ -1028,7 +1030,8 @@ class Build:
         check_ids("\n".join(body))
         head = ('<?xml version="1.0" encoding="utf-8"?>\n'
                 '<!DOCTYPE Theme PUBLIC "-//VideoLAN//DTD VLC Skins V2.0//EN" "skin.dtd">\n')
-        # tooltipfont stays VLC's default: the Theme tag is read before any Font, so a skin font isn't found
+        # tooltipfont stays VLC's default: VLC's own skin engine reads the Theme tag before any Font, so a
+        # skin font isn't found there. The engine takes the "engine.tooltipfont" Font instead.
         return head + el("Theme", {"version": "2.0", "magnet": "12", "alpha": "255",
                                    "movealpha": "255"}, body) + "\n"
 

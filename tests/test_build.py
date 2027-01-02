@@ -38,6 +38,16 @@ def test_every_reference_resolves(scale, variant):
             assert int(s.get("height")) == max(y for _, y in pts) + 1, s.get("id")
 
 
+@pytest.mark.parametrize("scale", SCALES)
+def test_tooltip_font_is_inter_for_the_engine_and_vlcs_default_without_it(scale):
+    root = ET.fromstring(build(scale, "dark")["theme.xml"])
+    fonts = {e.get("id"): e for e in root.iter("Font")}
+    tip = fonts["engine.tooltipfont"]
+    assert tip.get("file") == "Inter-Medium.ttf"
+    assert tip.get("size") == fonts["f_time_ph"].get("size")  # the skin's small text size at this scale
+    assert "tooltipfont" not in root.attrib  # VLC's own skin engine keeps its default font
+
+
 def test_chapter_buttons_only_for_inputs_with_chapters():
     root = ET.fromstring(build(1.25)["theme.xml"])
     buttons = {e.get("id"): e for e in root.iter("Button")}

@@ -294,6 +294,52 @@ index 204fe21..9b186ba 100644
      /// Cursor of the slider
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
+diff --git a/parser/builder.cpp b/parser/builder.cpp
+index 423f224..98b9bc7 100644
+--- a/parser/builder.cpp
++++ b/parser/builder.cpp
+@@ -106,6 +106,8 @@ Theme *Builder::build()
+     ADD_OBJECTS( SubBitmap );
+     ADD_OBJECTS( BitmapFont );
+     ADD_OBJECTS( Font );
++    // Nocturne: stock skins2 made the tooltip with the Theme tag, before any of the skin's fonts existed
++    add_objects( m_rData.m_listTheme, &Builder::addTooltip );
+     ADD_OBJECTS( Window );
+     // XXX: PopupMenus are created after the windows, so that the Win32Factory
+     // (at least) can give a valid window handle to the OSPopup objects
+@@ -196,7 +198,18 @@ void Builder::addTheme( const BuilderData::Theme &rData )
+     rManager.setMagnetValue( rData.m_magnet );
+     rManager.setAlphaValue( rData.m_alpha );
+     rManager.setMoveAlphaValue( rData.m_moveAlpha );
+-    GenericFont *pFont = getFont( rData.m_tooltipfont );
++}
++
++
++/* Nocturne: a tooltipfont that names one of the skin's own fonts works now (stock skins2 found none and
++ * made no tooltip at all). A skin can also declare a font with the id "engine.tooltipfont", which only
++ * the engine reads, and keep tooltipfont at VLC's default for stock skins2. */
++void Builder::addTooltip( const BuilderData::Theme &rData )
++{
++    WindowManager &rManager = m_pTheme->getWindowManager();
++    GenericFont *pFont = m_pTheme->getFontById( "engine.tooltipfont" );
++    if( !pFont )
++        pFont = getFont( rData.m_tooltipfont );
+     if( pFont )
+     {
+         rManager.createTooltip( *pFont );
+diff --git a/parser/builder.hpp b/parser/builder.hpp
+index da68bc2..ed94bd3 100644
+--- a/parser/builder.hpp
++++ b/parser/builder.hpp
+@@ -69,6 +69,8 @@ private:
+     Theme *m_pTheme;
+ 
+     void addTheme( const BuilderData::Theme &rData );
++    /// Nocturne: the tooltip, made once the skin's fonts exist
++    void addTooltip( const BuilderData::Theme &rData );
+     void addIniFile( const BuilderData::IniFile &rData );
+     void addBitmap( const BuilderData::Bitmap &rData );
+     void addSubBitmap( const BuilderData::SubBitmap &rData );
 diff --git a/parser/interpreter.cpp b/parser/interpreter.cpp
 index d4e6044..fbccb73 100644
 --- a/parser/interpreter.cpp

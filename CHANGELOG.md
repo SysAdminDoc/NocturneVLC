@@ -9,6 +9,7 @@
 - Building the installer needs Inno Setup 6.7 or newer. `tools/release.py` checks the version and prints it before it builds the engine or clears `dist`.
 - With the engine, Tools > Messages names the engine and VLC versions in a line like "Nocturne engine 0.0.5 on VLC 3.0.24", a moment after the window opens. The engine DLL's Properties > Details show the Nocturne version too, so a bug report can say which build it came from.
 - With the engine, a skin file has to be a zip, a tar or plain XML before it reaches libarchive, the library VLC unpacks skins with. VLC's own check let RAR, 7-Zip, XAR, LHA, CPIO and CAB files through, and a zip with an ISO image or a uuencoded block inside went to readers no skin needs. Those are refused now, with a line in Tools > Messages.
+- With the engine, tooltips use Inter at the skin's text size, like the rest of the skin. VLC's skin engine looks up a skin's tooltip font before it loads the skin's fonts, so they fell back to VLC's built-in one. Other skins that name their own tooltip font get tooltips under the engine too, where VLC's engine showed none.
 
 ## v0.0.5 - 2026-12-31
 
