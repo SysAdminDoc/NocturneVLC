@@ -889,12 +889,15 @@ index 8bfef6f..c27a0d6 100644
  
  #endif
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..8cb3aec 100644
+index 465e310..c55e197 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
-@@ -24,12 +24,15 @@
+@@ -23,15 +23,21 @@
+  *****************************************************************************/
  
  #include <sstream>
++#include <algorithm>
++#include <vector>
  #include "dialogs.hpp"
 +#include "os_factory.hpp"
 +#include "os_timer.hpp"
@@ -907,8 +910,11 @@ index 465e310..8cb3aec 100644
 +#include <vlc_input.h>
  #include <vlc_modules.h>
  #include <vlc_url.h>
++#include <vlc_intf_strings.h>
  
-@@ -99,6 +102,44 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
+ /// Callback called when a new skin is chosen
+ void Dialogs::showChangeSkinCB( intf_dialog_args_t *pArg )
+@@ -99,6 +105,61 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
  }
  
  
@@ -950,10 +956,27 @@ index 465e310..8cb3aec 100644
 +}
 +
 +
++/// Nocturne: Qt's DialogsProvider::simpleOpenDialog, for files picked in the generic dialog (URIs): they go
++/// to the playlist in name order and the first one plays
++void Dialogs::showFileSimpleCB( intf_dialog_args_t *pArg )
++{
++    intf_thread_t *pIntf = (intf_thread_t *)pArg->p_arg;
++    std::vector<std::string> uris;
++    for( int i = 0; i < pArg->i_results; i++ )
++        if( pArg->psz_results[i] )
++            uris.push_back( pArg->psz_results[i] );
++    std::sort( uris.begin(), uris.end() );
++    playlist_t *pPlaylist = pl_Get( pIntf );
++    for( size_t i = 0; i < uris.size(); i++ )
++        if( playlist_Add( pPlaylist, uris[i].c_str(), i == 0 ) != VLC_SUCCESS )
++            msg_Warn( pIntf, "open file: unable to add %s", uris[i].c_str() );
++}
++
++
  /// Callback called when the popup menu is requested
  static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
                          vlc_value_t old_val, vlc_value_t new_val, void *param )
-@@ -114,21 +155,28 @@ static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
+@@ -114,21 +175,28 @@ static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
  
  Dialogs::Dialogs( intf_thread_t *pIntf ):
      SkinObject( pIntf ), m_pProvider( NULL ), m_pModule( NULL )
@@ -986,7 +1009,27 @@ index 465e310..8cb3aec 100644
      }
  }
  
-@@ -297,9 +345,23 @@ void Dialogs::showMessages()
+@@ -244,6 +312,19 @@ void Dialogs::showPlaylist()
+ 
+ void Dialogs::showFileSimple( bool play )
+ {
++    // Nocturne: VLC 3's Qt provider opens its whole Open Media window for INTF_DIALOG_FILE_SIMPLE, as it
++    // does for Open Multiple Files. VLC's standard Open File asks for the files straight away and plays the
++    // first, so this does the same through the generic file dialog
++    if( play )
++    {
++        std::string types = std::string( _("Media Files") ) + " |" + EXTENSIONS_MEDIA
++                            + "|" + _("Video Files") + " |" + EXTENSIONS_VIDEO
++                            + "|" + _("Audio Files") + " |" + EXTENSIONS_AUDIO
++                            + "|" + _("Playlist Files") + " |" + EXTENSIONS_PLAYLIST
++                            + "|" + _("All Files") + " |*";
++        showFileGeneric( _( I_OP_SEL_FILES ), types, showFileSimpleCB, kOPEN | kMULTIPLE );
++        return;
++    }
+     if( m_pProvider && m_pProvider->pf_show_dialog )
+     {
+         m_pProvider->pf_show_dialog( m_pProvider, INTF_DIALOG_FILE_SIMPLE,
+@@ -297,9 +378,23 @@ void Dialogs::showMessages()
      if( m_pProvider && m_pProvider->pf_show_dialog )
      {
          m_pProvider->pf_show_dialog( m_pProvider, INTF_DIALOG_MESSAGES, 0, NULL );
@@ -1010,7 +1053,7 @@ index 465e310..8cb3aec 100644
  
  void Dialogs::showPrefs()
  {
-@@ -319,6 +381,54 @@ void Dialogs::showFileInfo()
+@@ -319,6 +414,54 @@ void Dialogs::showFileInfo()
  }
  
  
@@ -1066,7 +1109,7 @@ index 465e310..8cb3aec 100644
  {
      if( m_pProvider && m_pProvider->pf_show_dialog )
 diff --git a/src/dialogs.hpp b/src/dialogs.hpp
-index 1a65c04..3d670bb 100644
+index 1a65c04..ed47afe 100644
 --- a/src/dialogs.hpp
 +++ b/src/dialogs.hpp
 @@ -26,8 +26,11 @@
@@ -1100,12 +1143,15 @@ index 1a65c04..3d670bb 100644
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
-@@ -133,9 +148,22 @@ private:
+@@ -133,9 +148,25 @@ private:
      /// Callback for the Save Playlist dialog
      static void showPlaylistSaveCB( intf_dialog_args_t *pArg );
  
 +    /// Nocturne: callback of the Add Subtitle File dialog
 +    static void showSubtitleCB( intf_dialog_args_t *pArg );
++
++    /// Nocturne: callback of the Open File dialog
++    static void showFileSimpleCB( intf_dialog_args_t *pArg );
 +
 +    /// Nocturne: the URI of what played when Add Subtitle File opened
 +    std::string m_subtitleFor;
