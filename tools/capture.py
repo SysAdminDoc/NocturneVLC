@@ -6,6 +6,7 @@ The private desktop keeps the app off the user's screen. Optional environment va
   DESK_ALL=1              capture every window on the private desktop, not just the launched process's
                           (an installer whose wizard runs in a child process), and end those processes too
   DESK_RESIZE="x,y,w,h"   restore and move the biggest window before the first capture
+  DESK_STDERR=<file>      the app's stdout and stderr go to this file (a failed assertion's message, say)
   DESK_STEPS="..."        semicolon-separated steps run after the first capture, against the biggest
                           window (coordinates are window pixels):
                             click:x,y   move:x,y   wait:seconds   snap:name
@@ -16,8 +17,9 @@ The private desktop keeps the app off the user's screen. Optional environment va
                                                        pixels from the down point, so they still land
                                                        right while the window moves under the pointer)
                             button:Caption   (clicks the child button with that text, & ignored)
-                            key:name   (esc, enter, tab or an arrow, posted to the biggest window; an open
-                                        menu takes it from there)
+                            key:name   (esc, enter, tab, delete, an arrow, a letter or a digit, posted to the
+                                        biggest window; an open menu takes it from there, and a menu
+                                        translates a letter into its access key)
                             chord:ctrl+o   (a key with ctrl, shift or alt held: the modifiers go into the
                                             window thread's key state, which GetKeyState reads, while the
                                             key is posted to the biggest window; letters, digits and the
@@ -95,7 +97,17 @@ kernel32.CreateProcessW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, ctypes.c_
                                     wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR, ctypes.POINTER(STARTUPINFOW),
                                     ctypes.POINTER(PROCESS_INFORMATION)]
 buf = ctypes.create_unicode_buffer(cmd)
-if not kernel32.CreateProcessW(None, buf, None, None, False, BELOW_NORMAL, None, None, ctypes.byref(si), ctypes.byref(pi)):
+inherit = False
+if os.environ.get('DESK_STDERR'):
+    import msvcrt
+    std_file = open(os.environ['DESK_STDERR'], 'wb')
+    std_handle = msvcrt.get_osfhandle(std_file.fileno())
+    kernel32.SetHandleInformation(wintypes.HANDLE(std_handle), 1, 1)  # HANDLE_FLAG_INHERIT
+    si.dwFlags |= 0x100  # STARTF_USESTDHANDLES
+    si.hStdOutput = si.hStdError = std_handle
+    inherit = True  # Python opens its own handles non-inheritable, so the child gets only this one
+if not kernel32.CreateProcessW(None, buf, None, None, inherit, BELOW_NORMAL, None, None, ctypes.byref(si),
+                               ctypes.byref(pi)):
     sys.exit(f'CreateProcess failed {ctypes.get_last_error()}')
 print('pid', pi.dwProcessId, 'desktop', name)
 time.sleep(wait_s)
@@ -216,7 +228,8 @@ if resize and windows():
 snap('')
 
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
-KEYS = {'esc': 0x1B, 'enter': 0x0D, 'tab': 0x09, 'up': 0x26, 'down': 0x28, 'left': 0x25, 'right': 0x27}
+KEYS = {'esc': 0x1B, 'enter': 0x0D, 'tab': 0x09, 'delete': 0x2E, 'up': 0x26, 'down': 0x28, 'left': 0x25,
+        'right': 0x27}
 MODIFIERS = {'ctrl': (0x11, 0xA2), 'shift': (0x10, 0xA0), 'alt': (0x12, 0xA4)}  # generic and left virtual keys
 user32.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
 user32.GetKeyboardState.argtypes = [ctypes.c_void_p]
@@ -365,9 +378,9 @@ def run_step(step):
         user32.PostMessageW(hits[0], 0x00F5, 0, 0)  # BM_CLICK
         time.sleep(1.0)
     elif kind == 'key':
-        vk = KEYS.get(arg.lower())
+        vk = KEYS.get(arg.lower()) or (ord(arg.upper()) if len(arg) == 1 and arg.isalnum() else None)
         if vk is None:
-            raise StepFailed(f'unknown key {arg!r} (known: {", ".join(KEYS)})')
+            raise StepFailed(f'unknown key {arg!r} (known: {", ".join(KEYS)}, a letter or a digit)')
         hwnd = biggest()
         user32.PostMessageW(hwnd, 0x0100, vk, 1)  # WM_KEYDOWN
         time.sleep(0.05)
@@ -440,6 +453,9 @@ try:
 except StepFailed as e:
     print('step failed:', e)  # the rest of the steps are skipped, the cleanup below still runs
 finally:
+    code = wintypes.DWORD()
+    if kernel32.GetExitCodeProcess(pi.hProcess, ctypes.byref(code)) and code.value != 259:  # STILL_ACTIVE
+        print(f'the app had already exited, code {code.value} (0x{code.value:08X})')
     kernel32.TerminateProcess(pi.hProcess, 0)
     kernel32.WaitForSingleObject(pi.hProcess, 10000)
     kernel32.CloseHandle(pi.hProcess); kernel32.CloseHandle(pi.hThread)
