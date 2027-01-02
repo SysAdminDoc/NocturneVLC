@@ -34,6 +34,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - A skin can ask the engine for features through an `<IniFile id="engine">` file, whose `[skin]` section turns them on. VLC's own skin engine just keeps its keys as constants. With `translate=yes`, PopupMenu item labels and control tooltips go through VLC's translations, so a label spelled like one of VLC's (`Open &File...`) comes out in the language set in Preferences > Interface. Typing an item's underlined letter in one of the engine's menus picks it, as in Windows' own menus. Other skins' labels stay as they're written.
 - A skin picked as a plain `theme.xml` loads without the "no XML found" error skins2 logged for it first.
 - `playlist=only` in the engine.ini `[skin]` section makes the skin's Playtree list just the playlist's items, as VLC's standard playlist does. skins2 lists every top-level entry VLC keeps, so on Windows each skin playlist ended with a "Media Library" row and an empty one showed a "Playlist" row. Other skins keep those rows. The tree also copes with having no rows at all, and it forgets deleted rows when the playlist is rebuilt.
+- `durations=yes` puts each playlist row's length at its right edge (m:ss, or h:mm:ss from an hour up) in the row's font and color, and shortens the title to make room. A length VLC learns once it has read the file shows up without reopening the playlist.
 
 Any skins2 skin works with it, not just Nocturne. Setup's "Just the engine" choice installs it without the skin and leaves VLC's skin and dark mode alone.
 

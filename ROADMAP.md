@@ -7,7 +7,7 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - The Open File, Open Folder and Change Skin dialogs are Windows' own file dialogs. They follow the Windows app mode, not the skin (dark with the app mode on Dark, seen on a capture 2026-12-30).
 - VLC's dark mode colors its menus and dialogs, and the engine's dark menus copy them: highlights take the Windows accent color, not the skin's orange.
 - The mouse wheel changes the volume over the video, the artwork, the sidebar, the title and menu bars and the controls. Over the playlist it scrolls the list, and over the seek bar it seeks, as in VLC's standard interface. The skins playlist takes every wheel event, and anything laid over it would also block clicks on the rows.
-- The playlist shows titles in one column. The column view belongs to VLC's standard interface.
+- The playlist shows each title and, with the engine, its length. Album, artist and the other columns belong to VLC's standard interface.
 - Help on the menu bar opens VLC's full menu, which holds the Help submenu, and so does Subtitle without the engine. VLC 3 gives skins no way to open the Help menu, or the Help and About windows, on their own.
 - Titles in Arabic, Hindi, Thai and similar scripts show their letters but not every joined or stacked form, because VLC's skin engine doesn't shape text.
 - Without the engine (32-bit VLC), Media has no Open Capture Device or Open Recent Media and Tools has no Effects and Filters or Bookmarks, because VLC's own skin engine drops actions it doesn't know. View has no Advanced Controls, the speed readout doesn't reset the speed, the total time doesn't switch to the time left and there's no Continue playback offer, for the same reason. The seek bar has no chapter marks and doesn't show the time under the pointer, and the menus and tooltips stay English.
@@ -18,13 +18,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
 - Without the engine, the playlist ends with a "Media Library" row, and an empty playlist also shows a "Playlist" row. The skins playlist lists every top-level entry VLC keeps, and an empty one counts as an item. The Windows `vlc.exe` always starts with its media library on (it adds `--media-library` to its own command line, so the setting in Preferences doesn't stick). VLC's bundled skin shows the same rows.
 
 ## Research-Driven Additions
-
-- [ ] P3: Show each playlist item's length
-  Why: VLC's standard playlist shows title, duration and album by default, and the skin playlist shows titles only.
-  Evidence: `modules/gui/qt/components/playlist/sorting.h:52` (`COLUMN_DEFAULT (COLUMN_TITLE|COLUMN_DURATION|COLUMN_ALBUM)`); `modules/gui/skins2/controls/ctrl_tree.cpp` draws one text per row; the Limits entry above.
-  Touches: `engine/nocturne-engine.patch` (`vars/playtree.cpp` keeps each item's duration and updates it in `onUpdateItem`, which today only compares titles, so a length VLC learns after it reads the file still shows; `controls/ctrl_tree.cpp` draws it right-aligned in the row's font and color and shortens the title first, for a skin that asks for it), `nocturne/theme.py`, the Limits entry.
-  Acceptance: with the engine, a row with a known length shows it at the right as m:ss or h:mm:ss, a stream without one shows nothing, a long title ends before the time, and the playing row keeps its accent color. A folder of files VLC hasn't read yet gets its lengths as VLC reads them, without reopening the playlist. Other skins under the engine and every skin without it look as they do now.
-  Complexity: M
 
 - [ ] P3: An engine build for ARM64 VLC
   Why: VideoLAN ships VLC 3.0.24 for Windows on ARM (`winarm64/` beside `win64/` and `win32/`). Setup checks the exe's machine type and leaves the engine out for anything but x64, so ARM64 laptops get the skin on VLC's own engine, without the maximize, menu and tooltip fixes.

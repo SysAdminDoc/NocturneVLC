@@ -80,7 +80,7 @@ def test_engine_ini_asks_for_the_engines_playlist_features():
     ini = [e for e in root.iter("IniFile") if e.get("id") == "engine"]
     lines = files[ini[0].get("file")].decode("ascii").split()
     # the engine reads these as engine.skin.<key>; VLC's own skin engine only stores them
-    assert lines[0] == "[skin]" and "playlist=only" in lines
+    assert lines[0] == "[skin]" and "playlist=only" in lines and "durations=yes" in lines
 
 
 def test_chapter_buttons_only_for_inputs_with_chapters():

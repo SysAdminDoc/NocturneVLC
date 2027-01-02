@@ -295,10 +295,32 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/controls/ctrl_tree.cpp b/controls/ctrl_tree.cpp
-index f851a25..7dbdddd 100644
+index f851a25..b88cb21 100644
 --- a/controls/ctrl_tree.cpp
 +++ b/controls/ctrl_tree.cpp
-@@ -140,6 +140,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+@@ -74,6 +74,21 @@ CtrlTree::CtrlTree( intf_thread_t *pIntf,
+     m_rTree.setFlat( m_flat );
+ }
+ 
++namespace
++{
++// Nocturne: a length as m:ss, or h:mm:ss from an hour up
++std::string durationText( int64_t us )
++{
++    int s = (int)( us / CLOCK_FREQ );
++    char buf[32];
++    if( s >= 3600 )
++        snprintf( buf, sizeof buf, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60 );
++    else
++        snprintf( buf, sizeof buf, "%d:%02d", s / 60, s % 60 );
++    return buf;
++}
++}
++
+ CtrlTree::~CtrlTree()
+ {
+     m_rTree.delObserver( this );
+@@ -140,6 +155,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
      (void)rTree;
      if( arg->type == arg->ItemInserted )
      {
@@ -308,7 +330,7 @@ index f851a25..7dbdddd 100644
          if( isItemVisible( arg->it ) )
          {
              makeImage();
-@@ -177,7 +180,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+@@ -177,7 +195,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
          if( m_lastClicked == arg->it )
          {
              m_lastClicked = getNearestItem( arg->it );
@@ -319,8 +341,82 @@ index f851a25..7dbdddd 100644
          }
      }
      else if( arg->type == arg->ItemDeleted )
+@@ -637,10 +657,23 @@ void CtrlTree::makeImage()
+         {
+             uint32_t color = it->isPlaying() ? m_playColor : m_fgColor;
+             int depth = m_flat ? 1 : it->depth();
++            // Nocturne: the row's length goes at its right edge, half an em in, and the title stops an em
++            // before it
++            GenericBitmap *pTime = NULL;
++            int timeRoom = 0;
++            if( m_showDurations && it->getDuration() > 0 )
++            {
++                pTime = m_rFont.drawString(
++                    UString( getIntf(), durationText( it->getDuration() ).c_str() ), color );
++                if( pTime )
++                    timeRoom = pTime->getWidth() + m_rFont.getSize() * 3 / 2;
++            }
+             GenericBitmap *pText =
+-                m_rFont.drawString( *pStr, color, width-bitmapWidth*depth );
++                m_rFont.drawString( *pStr, color,
++                                    __MAX( width - bitmapWidth * depth - timeRoom, 1 ) );
+             if( !pText )
+             {
++                delete pTime;
+                 return;
+             }
+             if( it->size() )
+@@ -656,6 +689,7 @@ void CtrlTree::makeImage()
+                 if( yPos2 >= height )
+                 {
+                     delete pText;
++                    delete pTime;
+                     break;
+                 }
+                 // Draw the icon in front of the text
+@@ -669,6 +703,7 @@ void CtrlTree::makeImage()
+             if( yPos >= height )
+             {
+                 delete pText;
++                delete pTime;
+                 break;
+             }
+ 
+@@ -683,6 +718,14 @@ void CtrlTree::makeImage()
+             m_pImage->drawBitmap( *pText, 0, ySrc, bitmapWidth * depth, yPos,
+                                   pText->getWidth(),
+                                   lineHeight, true );
++            if( pTime )
++            {
++                int xTime = width - m_rFont.getSize() / 2 - pTime->getWidth();
++                if( xTime > bitmapWidth * depth )
++                    m_pImage->drawBitmap( *pTime, 0, ySrc, xTime, yPos, pTime->getWidth(),
++                                          __MIN( pTime->getHeight() - ySrc, height - yPos ), true );
++                delete pTime;
++            }
+             yPos += (pText->getHeight() - ySrc );
+ 
+             if( it == m_itOver )
+diff --git a/controls/ctrl_tree.hpp b/controls/ctrl_tree.hpp
+index 15284a4..7fd6a88 100644
+--- a/controls/ctrl_tree.hpp
++++ b/controls/ctrl_tree.hpp
+@@ -82,7 +82,13 @@ public:
+     /// \return true if it changed the position
+     bool ensureVisible( const Iterator& it );
+ 
++    /// Nocturne: draw each row's length at its right edge (engine.ini [skin] durations=yes)
++    void setShowDurations( bool show ) { m_showDurations = show; }
++
+ private:
++    /// Nocturne: rows show their length
++    bool m_showDurations = false;
++
+     /// Tree associated to the control
+     VarTree &m_rTree;
+     /// Font
 diff --git a/parser/builder.cpp b/parser/builder.cpp
-index 423f224..17a5fbe 100644
+index 423f224..77716ff 100644
 --- a/parser/builder.cpp
 +++ b/parser/builder.cpp
 @@ -106,6 +106,8 @@ Theme *Builder::build()
@@ -411,6 +507,14 @@ index 423f224..17a5fbe 100644
          UString( getIntf(), rData.m_help.c_str() ) );
      m_pTheme->m_controls[rData.m_id] = CtrlGenericPtr( pCursor );
  
+@@ -1056,6 +1081,7 @@ void Builder::addTree( const BuilderData::Tree &rData )
+        fgColor, playColor, bgColor1, bgColor2, selColor,
+        UString( getIntf(), rData.m_help.c_str() ), pVisible, pFlat );
+     m_pTheme->m_controls[rData.m_id] = CtrlGenericPtr( pTree );
++    pTree->setShowDurations( m_pTheme->getEngineOption( "engine.skin.durations" ) == "yes" );
+ 
+     // Compute the position of the control
+     const GenericRect *pRect;
 diff --git a/parser/builder.hpp b/parser/builder.hpp
 index da68bc2..5e855b9 100644
 --- a/parser/builder.hpp
@@ -2727,9 +2831,18 @@ index ede1f87..b1e80a1 100644
       * Store the moving windows in the context of resizing
       * These sets are updated at every start of move
 diff --git a/utils/var_tree.cpp b/utils/var_tree.cpp
-index b77985a..924451f 100644
+index b77985a..0757d25 100644
 --- a/utils/var_tree.cpp
 +++ b/utils/var_tree.cpp
+@@ -63,7 +63,7 @@ VarTree::VarTree( const VarTree& v )
+       m_id( v.m_id ), m_cString( v.m_cString ),
+       m_readonly( v.m_readonly ), m_selected( v.m_selected ),
+       m_playing( v.m_playing ), m_expanded( v.m_expanded ),
+-      m_flat( false ), m_dontMove( false )
++      m_flat( false ), m_dontMove( false ), m_duration( v.m_duration )
+ {
+     // Create the position variable
+     m_cPosition = VariablePtr( new VarPercent( getIntf() ) );
 @@ -351,6 +351,16 @@ VarTree::Iterator VarTree::getNextLeaf( Iterator it )
  
  VarTree::Iterator VarTree::getPrevLeaf( Iterator it )
@@ -2776,8 +2889,31 @@ index b77985a..924451f 100644
  
      m_dontMove = true;
      rVarPos.set( (float)percentage );
+diff --git a/utils/var_tree.hpp b/utils/var_tree.hpp
+index 982f0a1..b06b3ac 100644
+--- a/utils/var_tree.hpp
++++ b/utils/var_tree.hpp
+@@ -83,6 +83,10 @@ public:
+     inline void setExpanded( bool val ) { m_expanded = val; }
+     inline void setFlat( bool val ) { m_flat = val; }
+ 
++    /// Nocturne: the item's length in microseconds, or -1 when it isn't known
++    inline int64_t getDuration() const { return m_duration; }
++    inline void setDuration( int64_t val ) { m_duration = val; }
++
+     inline void toggleSelected() { m_selected = !m_selected; }
+     inline void toggleExpanded() { setExpanded( !m_expanded ); }
+ 
+@@ -283,6 +287,7 @@ private:
+     bool m_expanded;
+     bool m_flat;
+     bool m_dontMove;
++    int64_t m_duration = -1;
+ 
+     /// Variable type
+     static const std::string m_type;
 diff --git a/vars/playtree.cpp b/vars/playtree.cpp
-index c0d2fda..0bb0e24 100644
+index c0d2fda..7b3013d 100644
 --- a/vars/playtree.cpp
 +++ b/vars/playtree.cpp
 @@ -36,7 +36,7 @@
@@ -2789,8 +2925,35 @@ index c0d2fda..0bb0e24 100644
  {
      getPositionVar().addObserver( this );
      buildTree();
-@@ -125,8 +125,10 @@ void Playtree::onUpdateItem( int id )
+@@ -109,24 +109,33 @@ void Playtree::onUpdateItem( int id )
          }
+ 
+         UString *pName = getTitle( pNode->p_input );
++        int64_t duration = input_item_GetDuration( pNode->p_input );
+         playlist_Unlock( m_pPlaylist );
+ 
++        // Nocturne: a length VLC learns once it has read the file counts as a change too
++        bool changed = duration != it->getDuration();
++        it->setDuration( duration );
+         if( *pName != *(it->getString()) )
+         {
+             it->setString( UStringPtr( pName ) );
+-
+-            tree_update descr(
+-                tree_update::ItemUpdated, IteratorVisible( it, this ) );
+-            notify( &descr );
++            changed = true;
+         }
+         else
+         {
+             delete pName;
+         }
++        if( changed )
++        {
++            tree_update descr(
++                tree_update::ItemUpdated, IteratorVisible( it, this ) );
++            notify( &descr );
++        }
  
      }
 -    else
@@ -2801,7 +2964,7 @@ index c0d2fda..0bb0e24 100644
          msg_Warn( getIntf(), "cannot find node with id %d", id );
      }
  }
-@@ -208,11 +210,17 @@ void Playtree::onAppend( int i_id )
+@@ -208,11 +217,17 @@ void Playtree::onAppend( int i_id )
          return;
      }
  
@@ -2823,7 +2986,7 @@ index c0d2fda..0bb0e24 100644
      }
  
      int pos;
-@@ -222,7 +230,7 @@ void Playtree::onAppend( int i_id )
+@@ -222,9 +237,10 @@ void Playtree::onAppend( int i_id )
      UString *pName = getTitle( pItem->p_input );
      playlist_item_t* current = playlist_CurrentPlayingItem( m_pPlaylist );
  
@@ -2831,8 +2994,19 @@ index c0d2fda..0bb0e24 100644
 +    Iterator it = pNode->add(
          i_id, UStringPtr( pName ), false, pItem == current,
          false, pItem->i_flags & PLAYLIST_RO_FLAG, pos );
++    it->setDuration( input_item_GetDuration( pItem->p_input ) );
  
-@@ -253,16 +261,27 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
+     m_allItems[i_id] = &*it;
+ 
+@@ -242,6 +258,7 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
+         pNode->i_id, UStringPtr( pName ), false,
+         playlist_CurrentPlayingItem(m_pPlaylist) == pNode,
+         false, pNode->i_flags & PLAYLIST_RO_FLAG );
++    it->setDuration( input_item_GetDuration( pNode->p_input ) );
+     m_allItems[pNode->i_id] = &*it;
+ 
+     for( int i = 0; i < pNode->i_children; i++ )
+@@ -253,16 +270,27 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
  void Playtree::buildTree()
  {
      clear();
@@ -2862,7 +3036,7 @@ index c0d2fda..0bb0e24 100644
  void Playtree::onUpdateSlider()
  {
      tree_update descr( tree_update::SliderChanged, end() );
-@@ -278,6 +297,29 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+@@ -278,6 +306,29 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
  
      playlist_Lock( m_pPlaylist );
  
@@ -2892,7 +3066,7 @@ index c0d2fda..0bb0e24 100644
      if( p_elem == this )
      {
          for( Iterator it = m_children.begin(); it != m_children.end(); ++it )
-@@ -315,6 +357,7 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+@@ -315,6 +366,7 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
          i_pos++;
      }
  

@@ -24,7 +24,7 @@ UI = "Inter-Regular.ttf"
 UI_MEDIUM = "Inter-Medium.ttf"
 # translate: menu labels and tooltips go through VLC's catalog, so they're spelled as VLC 3.0.24's msgids
 # (tests/vlc_msgids.txt lists the ones the skin uses)
-ENGINE_INI = "[skin]\ntranslate=yes\nplaylist=only\n"
+ENGINE_INI = "[skin]\ntranslate=yes\nplaylist=only\ndurations=yes\n"
 UI_SEMI = "Inter-SemiBold.ttf"
 TRANSPARENT = "#FF00FF"  # skins2 treats one color as transparent; pick one we never draw
 
