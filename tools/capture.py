@@ -209,6 +209,17 @@ def snap(tag):
               f' | dpi {user32.GetDpiForWindow(hwnd)} | awareness '
               f'{ {0: "unaware", 1: "system", 2: "per-monitor"}.get(awareness, awareness)}')
         gdi32.SelectObject(mdc, old); gdi32.DeleteObject(bmp); gdi32.DeleteDC(mdc); user32.ReleaseDC(hwnd, wdc)
+    # the composite covers only windows on the monitors; skins2 parks some tooltips far off them (0,32728), and a
+    # canvas reaching that far runs out of memory. Those still have their own window image above.
+    vx, vy = user32.GetSystemMetrics(76), user32.GetSystemMetrics(77)  # SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN
+    vw, vh = user32.GetSystemMetrics(78), user32.GetSystemMetrics(79)  # SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN
+    on_screen = []
+    for x, y, img in shots:
+        if x < vx + vw and x + img.width > vx and y < vy + vh and y + img.height > vy:
+            on_screen.append((x, y, img))
+        else:
+            print(f'window at {x},{y} ({img.width}x{img.height}) is off the monitors, left out of the composite')
+    shots = on_screen
     if shots:
         x0 = min(s[0] for s in shots); y0 = min(s[1] for s in shots)
         x1 = max(s[0] + s[2].width for s in shots); y1 = max(s[1] + s[2].height for s in shots)

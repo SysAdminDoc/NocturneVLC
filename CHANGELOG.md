@@ -11,6 +11,7 @@
 - With the engine, a skin file has to be a zip, a tar or plain XML before it reaches libarchive, the library VLC unpacks skins with. VLC's own check let RAR, 7-Zip, XAR, LHA, CPIO and CAB files through, and a zip with an ISO image or a uuencoded block inside went to readers no skin needs. Those are refused now, with a line in Tools > Messages.
 - With the engine, tooltips use Inter at the skin's text size, like the rest of the skin. VLC's skin engine looks up a skin's tooltip font before it loads the skin's fonts, so they fell back to VLC's built-in one. Other skins that name their own tooltip font get tooltips under the engine too, where VLC's engine showed none.
 - `tools/capture.py` takes `delete`, letters and digits in `key:` steps, sends the app's output to a file with `DESK_STDERR`, and says when the app had already exited and with what code.
+- `tools/capture.py` leaves windows that sit off every monitor out of the composite image. A tooltip parked far below the screen made the composite run out of memory.
 - Setup is built with Inno Setup 7 now. `tools/release.py` looks for Inno Setup 7 before 6 when the `ISCC` variable and `PATH` don't name one.
 - Setup can install just the engine, for people who use another skin. Its first page asks, and "Just the engine" leaves VLC's skin and dark mode as they are. Switching a full install to engine-only puts back the skin and dark mode VLC had before Nocturne, an upgrade keeps the choice, and `/MODE=engine` picks it from the command line.
 
