@@ -15,6 +15,7 @@
 - Setup is built with Inno Setup 7 now. `tools/release.py` looks for Inno Setup 7 before 6 when the `ISCC` variable and `PATH` don't name one.
 - Setup can install just the engine, for people who use another skin. Its first page asks, and "Just the engine" leaves VLC's skin and dark mode as they are. Switching a full install to engine-only puts back the skin and dark mode VLC had before Nocturne, an upgrade keeps the choice, and `/MODE=engine` picks it from the command line.
 - With the engine, most of the skin's menu items and tooltips follow VLC's language (Tools > Preferences > Interface > Language). Media, Tools, View and Subtitle now use VLC's own wording where VLC has it, so its translations cover them, and typing an underlined letter in an open menu picks that item. The menu bar and the button names are drawn into the skin, so they stay English.
+- With the engine, a skin picked as a plain `theme.xml` no longer logs a "no XML found" error before it loads.
 
 ## v0.0.5 - 2026-12-31
 

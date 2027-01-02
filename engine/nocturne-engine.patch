@@ -1756,7 +1756,7 @@ index f1c65f5..b8fea7d 100644
  
      /// Store the bitmaps by ID
 diff --git a/src/theme_loader.cpp b/src/theme_loader.cpp
-index 53fea53..fb3a1d2 100644
+index 53fea53..9124cf8 100644
 --- a/src/theme_loader.cpp
 +++ b/src/theme_loader.cpp
 @@ -109,7 +109,9 @@ bool ThemeLoader::load( const std::string &fileName )
@@ -1765,12 +1765,22 @@ index 53fea53..fb3a1d2 100644
  
 -    if( ! extract( fileName ) && ! parse( path, fileName ) )
 +    // Nocturne: a file the archive check refused isn't read as XML either
-+    m_refused = false;
++    m_refused = m_plainXml = false;
 +    if( ! extract( fileName ) && ( m_refused || ! parse( path, fileName ) ) )
          return false;
  
      Theme *pNewTheme = getIntf()->p_sys->p_theme;
-@@ -187,6 +189,85 @@ bool ThemeLoader::extract( const std::string &fileName )
+@@ -134,7 +136,8 @@ bool ThemeLoader::extract( const std::string &fileName )
+ 
+     if( unarchive( fileName, tempPath ) == false )
+     {
+-        msg_Err( getIntf(), "extraction from %s failed", fileName.c_str() );
++        if( !m_plainXml )
++            msg_Err( getIntf(), "extraction from %s failed", fileName.c_str() );
+         deleteTempFiles( tempPath );
+         return false;
+     }
+@@ -187,6 +190,85 @@ bool ThemeLoader::extract( const std::string &fileName )
      return result;
  }
  
@@ -1856,7 +1866,7 @@ index 53fea53..fb3a1d2 100644
  bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tempPath )
  {
  #define UPTR_HELPER(type,deleter) []( type * data ) { \
-@@ -214,6 +295,39 @@ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tem
+@@ -214,6 +296,42 @@ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tem
          return false;
      }
  
@@ -1874,7 +1884,10 @@ index 53fea53..fb3a1d2 100644
 +        {
 +            // libarchive never sees it, so a "begin" line in the text doesn't matter
 +            msg_Dbg( getIntf(), "%s is a plain XML skin", fileName.c_str() );
-+            return true;  // nothing extracted, so load() parses the file itself, as stock skins2 does
++            // load() parses the file itself, as stock skins2 does once it finds nothing extracted (and logs
++            // "no XML found" for a skin that loads fine)
++            m_plainXml = true;
++            return false;
 +        }
 +        if( !archive || found )
 +        {
@@ -1897,15 +1910,17 @@ index 53fea53..fb3a1d2 100644
      if( vlc_stream_directory_Attach( &stream, NULL ) )
      {
 diff --git a/src/theme_loader.hpp b/src/theme_loader.hpp
-index 76f48c1..bec02af 100644
+index 76f48c1..bf7b125 100644
 --- a/src/theme_loader.hpp
 +++ b/src/theme_loader.hpp
-@@ -46,6 +46,9 @@ private:
+@@ -46,6 +46,11 @@ private:
  
      bool unarchive( const std::string &fileName, const std::string &tempPath );
  
 +    /// Nocturne: set when unarchive() refused the file, so load() doesn't try it as XML either
 +    bool m_refused = false;
++    /// Nocturne: set when unarchive() found a plain XML skin, which load() parses itself
++    bool m_plainXml = false;
 +
      void deleteTempFiles( const std::string &path );
  
