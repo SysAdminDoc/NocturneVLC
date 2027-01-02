@@ -1598,6 +1598,161 @@ index f1c65f5..c57ab17 100644
      };
  
      /// Store the bitmaps by ID
+diff --git a/src/theme_loader.cpp b/src/theme_loader.cpp
+index 53fea53..fb3a1d2 100644
+--- a/src/theme_loader.cpp
++++ b/src/theme_loader.cpp
+@@ -109,7 +109,9 @@ bool ThemeLoader::load( const std::string &fileName )
+     // First, we try to un-targz the file, and if it fails we hope it's a XML
+     // file...
+ 
+-    if( ! extract( fileName ) && ! parse( path, fileName ) )
++    // Nocturne: a file the archive check refused isn't read as XML either
++    m_refused = false;
++    if( ! extract( fileName ) && ( m_refused || ! parse( path, fileName ) ) )
+         return false;
+ 
+     Theme *pNewTheme = getIntf()->p_sys->p_theme;
+@@ -187,6 +189,85 @@ bool ThemeLoader::extract( const std::string &fileName )
+     return result;
+ }
+ 
++/* Nocturne: VLC 3.0.24 probes a skin's first bytes for any archive magic it knows (RAR, 7-Zip, XAR, LHA,
++ * CPIO and more besides zip and tar), then opens it with every libarchive reader and filter, and
++ * libarchive hands the file to whichever bids highest. Skins are zip or ustar files (a gzip'd tar
++ * arrives inflated by VLC's stream filter), so only those reach it. Their header at the start isn't
++ * enough on its own: libarchive 3.8.9's ISO 9660 reader looks at byte 32769 whatever comes first and
++ * outbids zip, and its uudecode filter looks for a "begin" line anywhere in the first 128 KB. */
++static const size_t SKIN_PEEK = 128 * 1024;
++
++// a ustar header, the only tar VLC's probe passes ("ustar" at 257), with a checksum that adds up
++static bool tarHeaderOk( const uint8_t *h )
++{
++    if( memcmp( h + 257, "ustar", 5 ) )
++        return false;
++    // the checksum is octal in bytes 148 to 155, summed with those bytes counted as spaces; old tars
++    // summed signed bytes, so either sum passes, as in libarchive
++    unsigned want = 0;
++    int digits = 0;
++    for( int i = 148; i < 156; i++ )
++    {
++        if( h[i] >= '0' && h[i] <= '7' )
++        {
++            want = want * 8 + ( h[i] - '0' );
++            digits++;
++        }
++        else if( h[i] == ' ' || h[i] == '\0' )
++        {
++            if( digits )
++                break;
++        }
++        else
++            return false;
++    }
++    if( !digits )
++        return false;
++    unsigned sum = 0;
++    int signedSum = 0;
++    for( int i = 0; i < 512; i++ )
++    {
++        uint8_t c = ( i >= 148 && i < 156 ) ? ' ' : h[i];
++        sum += c;
++        signedSum += (signed char)c;
++    }
++    return sum == want || signedSum == (int)want;
++}
++
++static bool uuBeginLine( const uint8_t *p, size_t n )
++{
++    for( size_t i = 0; i < n; i++ )
++    {
++        if( i && p[i - 1] != '\n' )
++            continue;
++        size_t j;
++        if( n - i >= 6 && !memcmp( p + i, "begin ", 6 ) )
++            j = i + 6;
++        else if( n - i >= 13 && !memcmp( p + i, "begin-base64 ", 13 ) )
++            j = i + 13;
++        else
++            continue;
++        size_t d = j;
++        while( d < n && p[d] >= '0' && p[d] <= '7' )
++            d++;
++        if( d > j && d < n && p[d] == ' ' )
++            return true;
++    }
++    return false;
++}
++
++static bool startsLikeXml( const uint8_t *p, size_t n )
++{
++    size_t i = 0;
++    if( n >= 3 && !memcmp( p, "\xEF\xBB\xBF", 3 ) )
++        i = 3;
++    else if( n >= 2 && ( !memcmp( p, "\xFF\xFE", 2 ) || !memcmp( p, "\xFE\xFF", 2 ) ) )
++        i = 2;  // the XML parser refuses these encodings itself
++    while( i < n && ( p[i] == ' ' || p[i] == '\t' || p[i] == '\r' || p[i] == '\n' || p[i] == '\0' ) )
++        i++;
++    return i < n && p[i] == '<';
++}
++
+ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tempPath )
+ {
+ #define UPTR_HELPER(type,deleter) []( type * data ) { \
+@@ -214,6 +295,39 @@ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tem
+         return false;
+     }
+ 
++    {
++        const uint8_t *head;
++        ssize_t got = vlc_stream_Peek( input.get(), &head, SKIN_PEEK );
++        size_t n = got > 0 ? (size_t)got : 0;
++        bool archive = ( n >= 4 && !memcmp( head, "PK\x03\x04", 4 ) ) || ( n >= 512 && tarHeaderOk( head ) );
++        const char *found = NULL;
++        if( n >= 32774 && !memcmp( head + 32769, "CD001", 5 ) )
++            found = "an ISO 9660 volume at 32 KB";
++        else if( uuBeginLine( head, n ) )
++            found = "a uuencoded block";
++        if( !archive && startsLikeXml( head, n ) )
++        {
++            // libarchive never sees it, so a "begin" line in the text doesn't matter
++            msg_Dbg( getIntf(), "%s is a plain XML skin", fileName.c_str() );
++            return true;  // nothing extracted, so load() parses the file itself, as stock skins2 does
++        }
++        if( !archive || found )
++        {
++            char start[3 * 8 + 1] = "";
++            size_t at = 0;
++            for( size_t i = 0; i < n && i < 8; i++ )
++                at += snprintf( start + at, sizeof( start ) - at, "%s%02X", i ? " " : "", head[i] );
++            if( found )
++                msg_Err( getIntf(), "refusing skin %s: it holds %s, which another archive reader would "
++                         "take", fileName.c_str(), found );
++            else
++                msg_Err( getIntf(), "refusing skin %s: not a zip, tar or XML file (it starts %s)",
++                         fileName.c_str(), n ? start : "empty" );
++            m_refused = true;
++            return false;
++        }
++    }
++
+     stream_t* stream = input.get();
+     if( vlc_stream_directory_Attach( &stream, NULL ) )
+     {
+diff --git a/src/theme_loader.hpp b/src/theme_loader.hpp
+index 76f48c1..bec02af 100644
+--- a/src/theme_loader.hpp
++++ b/src/theme_loader.hpp
+@@ -46,6 +46,9 @@ private:
+ 
+     bool unarchive( const std::string &fileName, const std::string &tempPath );
+ 
++    /// Nocturne: set when unarchive() refused the file, so load() doesn't try it as XML either
++    bool m_refused = false;
++
+     void deleteTempFiles( const std::string &path );
+ 
+     /// Get a unique temporary directory
 diff --git a/src/tooltip.cpp b/src/tooltip.cpp
 index 20888c8..7bb4654 100644
 --- a/src/tooltip.cpp
