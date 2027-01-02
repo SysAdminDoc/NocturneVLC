@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The VLC that Setup starts from its last page can open files through junctions and links right away (OneDrive Personal Vault is one). Setup passed on a protection that Inno Setup 6.7 turns on for installers, so that VLC couldn't reach them until you restarted it.
+- Setup and uninstall stop with a message when they're started with Run as administrator. They'd have changed the administrator's VLC settings instead of yours. On an account with UAC turned off they run as before.
+- Building the installer needs Inno Setup 6.7 or newer. `tools/release.py` checks the version and prints it before it builds the engine or clears `dist`.
+
 ## v0.0.5 - 2026-12-31
 
 - With the engine, the skin's menus open after a skin change or a switch to another size. VLC's skin engine could tie them to a window of the old skin, and then clicking Media or Tools did nothing. It also never freed the old skin's menus.

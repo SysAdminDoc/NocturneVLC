@@ -93,7 +93,7 @@ python -m venv .venv
 .venv\Scripts\python -m pytest
 ```
 
-Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. `install` sets up the skin only, not the engine. `tools\release.py` needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.6 or newer for the installer, plus git and [MSYS2](https://www.msys2.org)'s gcc, CMake and Ninja for the engine ([engine/README.md](engine/README.md) lists the packages, and how to build it with llvm-mingw instead).
+Close VLC before you run `install`, since VLC saves its settings when it exits and would switch the skin back. `install` sets up the skin only, not the engine. `tools\release.py` needs [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7 or newer for the installer, plus git and [MSYS2](https://www.msys2.org)'s gcc, CMake and Ninja for the engine ([engine/README.md](engine/README.md) lists the packages, and how to build it with llvm-mingw instead).
 
 All of the artwork is drawn by code in `nocturne/`, with Pillow for shapes and resvg for icons. fontTools makes the two adjusted copies of Inter. `tools/capture.py` runs VLC (or the installer) on a hidden desktop and screenshots it, which is where the pictures above came from. `tools/icons.py` rebuilds the icon set from `design/logo/emblem.png`. The installer script is `installer/Nocturne.iss`, and the concept art the design was matched against lives in `design/concepts`.
 

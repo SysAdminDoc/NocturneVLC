@@ -3,17 +3,20 @@ engine), the engine's source archive and SHA256SUMS.txt.
 
     .venv\\Scripts\\python tools\\release.py
 
-Needs Inno Setup 6.6 or newer (dark wizard style) and what tools/build_engine.py's default build needs (git
-and MSYS2's mingw64 gcc, CMake and Ninja). ISCC.exe is looked up in the ISCC environment variable, then on PATH, then in Inno
-Setup's default install folders.
+Needs Inno Setup 6.7 or newer (the dark wizard style and the RedirectionGuard setting) and what
+tools/build_engine.py's default build needs (git and MSYS2's mingw64 gcc, CMake and Ninja). ISCC.exe is
+looked up in the ISCC environment variable, then on PATH, then in Inno Setup's default install folders,
+and its version is checked before the engine is built or dist/ is wiped.
 """
 from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -47,7 +50,38 @@ def find_iscc() -> Path:
     for c in candidates:
         if c and Path(c).is_file():
             return Path(c)
-    raise SystemExit("ISCC.exe not found. Install Inno Setup 6.6 or newer, or set ISCC to its path.")
+    raise SystemExit("ISCC.exe not found. Install Inno Setup 6.7 or newer, or set ISCC to its path.")
+
+
+MIN_INNO = (6, 7, 0)
+# ISCC.exe and its DLLs carry no version resource (they read 0.0.0.0) and the banner names only the
+# major version, so a probe compile prints the one line that has all three parts
+PROBE = "[Setup]\nAppName=probe\nAppVersion=1\nDefaultDirName={tmp}\\probe\nUninstallable=no\n"
+ENGINE_LINE = re.compile(r"^Compiler engine version: Inno Setup (\d+)\.(\d+)\.(\d+)", re.M)
+
+
+def iscc_version(iscc: Path) -> tuple[int, int, int] | None:
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = Path(tmp) / "probe.iss"
+        probe.write_bytes(PROBE.encode("ascii"))
+        proc = subprocess.run([str(iscc), "/O-", str(probe)], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, errors="replace",
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    m = ENGINE_LINE.search(proc.stdout or "")
+    return (int(m[1]), int(m[2]), int(m[3])) if m else None
+
+
+def checked_iscc() -> Path:
+    """Find ISCC and make sure it's new enough before anything is built or dist/ is wiped."""
+    iscc = find_iscc()
+    version = iscc_version(iscc)
+    if version is None:
+        raise SystemExit(f"{iscc} didn't say which Inno Setup it is. Install Inno Setup 6.7 or newer.")
+    shown = ".".join(map(str, version))
+    if version < MIN_INNO:
+        raise SystemExit(f"{iscc} is Inno Setup {shown}. Nocturne's installer needs 6.7 or newer.")
+    print(f"using Inno Setup {shown} at {iscc}")
+    return iscc
 
 
 def hex_rgb(h: str) -> tuple[int, int, int]:
@@ -107,8 +141,8 @@ def installer_art() -> None:
         mark.resize((s, s), Image.LANCZOS).save(ART / f"small-{s}.png", optimize=True)
 
 
-def compile_installer(engine: Path) -> Path:
-    cmd = [str(find_iscc()), f"/DAppVersion={__version__}", f"/DDist={DIST}", f"/DArt={ART}",
+def compile_installer(iscc: Path, engine: Path) -> Path:
+    cmd = [str(iscc), f"/DAppVersion={__version__}", f"/DDist={DIST}", f"/DArt={ART}",
            f"/DEngine={engine}", str(ROOT / "installer" / "Nocturne.iss")]
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -122,12 +156,13 @@ def compile_installer(engine: Path) -> Path:
 
 
 def main() -> int:
+    iscc = checked_iscc()
     engine = build_engine.build()
     if DIST.exists():
         shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
     vlts = _build(SCALES, DIST, list(VARIANTS))
     installer_art()
-    setup = compile_installer(engine)
+    setup = compile_installer(iscc, engine)
     print(f"built {setup.name}: {setup.stat().st_size // 1024} KB")
     # the engine is GPL, so its complete source ships beside the installer that carries it
     source = DIST / f"NocturneVLC-{__version__}-engine-source.tar.xz"

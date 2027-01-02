@@ -11,6 +11,9 @@
 #ifndef AppVersion
   #error Build this with tools/release.py, which passes /DAppVersion=...
 #endif
+#if Ver < EncodeVer(6, 7, 0)
+  #error Needs Inno Setup 6.7.0 or newer, the first with the RedirectionGuard setting
+#endif
 #ifndef Dist
   #define Dist "..\dist"
 #endif
@@ -40,6 +43,11 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
 PrivilegesRequired=lowest
+; RedirectionGuard (on by default since Inno 6.7.0) keeps an elevated Setup from following junctions a
+; normal user planted. This Setup never asks for admin and refuses to run elevated (ElevatedByUac), and
+; every program it starts inherits the guard, so the VLC that "Start VLC" opens couldn't play files
+; through the user's own junctions or links (OneDrive Personal Vault is one) until it was restarted.
+RedirectionGuard=no
 MinVersion=10.0.14393
 OutputDir={#Dist}
 OutputBaseFilename=NocturneVLC-{#AppVersion}-Setup
@@ -889,12 +897,59 @@ begin
   end;
 end;
 
+{ ---- running elevated ---- }
+
+function GetCurrentProcess: Cardinal;
+  external 'GetCurrentProcess@kernel32.dll stdcall';
+function OpenProcessToken(Process, Access: Cardinal; var Token: Cardinal): Boolean;
+  external 'OpenProcessToken@advapi32.dll stdcall';
+function GetTokenInformation(Token, InfoClass: Cardinal; var Info: Cardinal; Size: Cardinal;
+  var Returned: Cardinal): Boolean;
+  external 'GetTokenInformation@advapi32.dll stdcall';
+
+{ True for a token UAC elevated: "Run as administrator", or another account's sign-in typed into a UAC
+  prompt, which makes HKCU and the AppData folders that account's. An elevated Setup would also follow
+  junctions the signed-in user can plant, which RedirectionGuard would have stopped, and it's off here
+  (see [Setup]). An account with UAC turned off has no other token to run with, so it isn't refused. }
+function ElevatedByUac: Boolean;
+var
+  Token, ElevationType, Returned: Cardinal;
+begin
+  Result := False;
+  if not IsAdmin then
+    Exit;
+  if OpenProcessToken(GetCurrentProcess, 8 { TOKEN_QUERY }, Token) then
+  begin
+    { TokenElevationType (18) is 2, TokenElevationTypeFull, for a UAC-elevated token }
+    if GetTokenInformation(Token, 18, ElevationType, 4, Returned) then
+      Result := ElevationType = 2;
+    CloseHandle(Token);
+  end;
+  if not Result then
+    Log('Running as an administrator without UAC, so the current account is the one set up');
+end;
+
+function RefuseElevated(const What: String): Boolean;
+begin
+  Result := ElevatedByUac;
+  if Result then
+  begin
+    Log(What + ' was started as administrator, so it stops here');
+    SuppressibleMsgBox(What + ' was started as administrator, so it would change the administrator''s ' +
+      'VLC settings instead of yours. Close this and open it again normally, without Run as administrator. ' +
+      'Nocturne installs just for you and never needs admin rights.', mbError, MB_OK, IDOK);
+  end;
+end;
+
 { ---- Setup events ---- }
 
 function InitializeSetup: Boolean;
 var
   Saved: String;
 begin
+  Result := False;
+  if RefuseElevated('Setup') then
+    Exit;
   VlcDir := ExpandConstant('{param:VLCDIR|}');
   if (VlcDir = '') and RegQueryStringValue(HKCU, RegKey, 'VlcDir', Saved) then
     VlcDir := Saved;
@@ -1092,6 +1147,9 @@ end;
 
 function InitializeUninstall: Boolean;
 begin
+  Result := False;
+  if RefuseElevated('Uninstall') then
+    Exit;
   Result := WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
 end;
 
