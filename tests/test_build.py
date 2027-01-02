@@ -1,6 +1,7 @@
 import re
 import tarfile
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import pytest
 
@@ -46,6 +47,31 @@ def test_tooltip_font_is_inter_for_the_engine_and_vlcs_default_without_it(scale)
     assert tip.get("file") == "Inter-Medium.ttf"
     assert tip.get("size") == fonts["f_time_ph"].get("size")  # the skin's small text size at this scale
     assert "tooltipfont" not in root.attrib  # VLC's own skin engine keeps its default font
+
+
+VLC_MSGIDS = {line for line in (Path(__file__).parent / "vlc_msgids.txt").read_text(encoding="utf-8").splitlines()
+              if line and not line.startswith("#")}
+# labels VLC's catalog doesn't carry, which stay English (the Limits list in ROADMAP.md names them)
+SKIN_ONLY = {"Change Skin...", "Full VLC Menu...", "Hide Playlist", "Show Playlist", "Minimal View", "Close",
+             "Full View", "Maximize", "Restore Down", "Show Equalizer", "Hide Equalizer", "Turn the equalizer on",
+             "Turn the equalizer off", "Show Time Left", "Show Total Time", "Stop Recording", "Unmute",
+             "A-B Loop: Mark A", "A-B Loop: Mark B", "A-B Loop: Clear"}
+
+
+@pytest.mark.parametrize("scale", SCALES)
+def test_labels_and_tooltips_are_vlc_msgids_the_engine_translates(scale):
+    files = build(scale, "dark")
+    root = ET.fromstring(files["theme.xml"])
+    ini = [e for e in root.iter("IniFile") if e.get("id") == "engine"]
+    assert len(ini) == 1 and b"translate=yes" in files[ini[0].get("file")]
+    for e in root.iter():
+        for attr in ("label", "tooltiptext", "tooltiptext1", "tooltiptext2"):
+            text = e.get(attr)
+            if not text or re.fullmatch(r"[\d.]+K?|\$T / \$D|Volume: \$V%", text):
+                continue  # numbers and live values have nothing to translate
+            assert text in VLC_MSGIDS or text in SKIN_ONLY, (e.tag, e.get("id"), text)
+            if attr != "label":
+                assert "&" not in text, text  # FreeType draws tooltips and would show the "&"
 
 
 def test_chapter_buttons_only_for_inputs_with_chapters():

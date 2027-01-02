@@ -295,7 +295,7 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/parser/builder.cpp b/parser/builder.cpp
-index 423f224..98b9bc7 100644
+index 423f224..17a5fbe 100644
 --- a/parser/builder.cpp
 +++ b/parser/builder.cpp
 @@ -106,6 +106,8 @@ Theme *Builder::build()
@@ -327,16 +327,77 @@ index 423f224..98b9bc7 100644
      if( pFont )
      {
          rManager.createTooltip( *pFont );
+@@ -217,7 +230,19 @@ void Builder::addIniFile( const BuilderData::IniFile &rData )
+         return;
+ 
+     IniFile iniFile( getIntf(), rData.m_id, full_path );
+-    iniFile.parseFile();
++    // Nocturne: <IniFile id="engine"> holds the engine features a skin asks for
++    iniFile.parseFile( rData.m_id == "engine" ? &m_pTheme->m_engineOptions : NULL );
++}
++
++
++/* Nocturne: a skin with translate=yes in its engine.ini [skin] section gets its menu labels and tooltips
++ * through VLC's own catalog, so labels spelled as VLC's msgids show in VLC's language. Other skins keep
++ * their text as written, since half their labels would match a msgid and half wouldn't. */
++std::string Builder::translated( const std::string &rText ) const
++{
++    if( rText.empty() || m_pTheme->getEngineOption( "engine.skin.translate" ) != "yes" )
++        return rText;
++    return vlc_gettext( rText.c_str() );
+ }
+ 
+ 
+@@ -365,7 +390,7 @@ void Builder::addMenuItem( const BuilderData::MenuItem &rData )
+         return;
+     }
+ 
+-    pPopup->addItem( rData.m_label, *pCommand, rData.m_pos );
++    pPopup->addItem( translated( rData.m_label ), *pCommand, rData.m_pos );
+ }
+ 
+ 
+@@ -492,7 +517,7 @@ void Builder::addButton( const BuilderData::Button &rData )
+     VarBool *pVisible = pInterpreter->getVarBool( rData.m_visible, m_pTheme );
+ 
+     CtrlButton *pButton = new CtrlButton( getIntf(), *pBmpUp, *pBmpOver,
+-        *pBmpDown, *pCommand, UString( getIntf(), rData.m_tooltip.c_str() ),
++        *pBmpDown, *pCommand, UString( getIntf(), translated( rData.m_tooltip ).c_str() ),
+         UString( getIntf(), rData.m_help.c_str() ), pVisible );
+     m_pTheme->m_controls[rData.m_id] = CtrlGenericPtr( pButton );
+ 
+@@ -598,8 +623,8 @@ void Builder::addCheckbox( const BuilderData::Checkbox &rData )
+     // Create the control
+     CtrlCheckbox *pCheckbox = new CtrlCheckbox( getIntf(), *pBmpUp1,
+         *pBmpOver1, *pBmpDown1, *pBmpUp2, *pBmpOver2, *pBmpDown2, *pCommand1,
+-        *pCommand2, UString( getIntf(), rData.m_tooltip1.c_str() ),
+-        UString( getIntf(), rData.m_tooltip2.c_str() ), *pVar,
++        *pCommand2, UString( getIntf(), translated( rData.m_tooltip1 ).c_str() ),
++        UString( getIntf(), translated( rData.m_tooltip2 ).c_str() ), *pVar,
+         UString( getIntf(), rData.m_help.c_str() ), pVisible );
+     m_pTheme->m_controls[rData.m_id] = CtrlGenericPtr( pCheckbox );
+ 
+@@ -934,7 +959,7 @@ void Builder::addSlider( const BuilderData::Slider &rData )
+     // Create the cursor control
+     CtrlSliderCursor *pCursor = new CtrlSliderCursor( getIntf(), *pBmpUp,
+         *pBmpOver, *pBmpDown, *pCurve, *pVar, pVisible,
+-        UString( getIntf(), rData.m_tooltip.c_str() ),
++        UString( getIntf(), translated( rData.m_tooltip ).c_str() ),
+         UString( getIntf(), rData.m_help.c_str() ) );
+     m_pTheme->m_controls[rData.m_id] = CtrlGenericPtr( pCursor );
+ 
 diff --git a/parser/builder.hpp b/parser/builder.hpp
-index da68bc2..ed94bd3 100644
+index da68bc2..5e855b9 100644
 --- a/parser/builder.hpp
 +++ b/parser/builder.hpp
-@@ -69,6 +69,8 @@ private:
+@@ -69,6 +69,10 @@ private:
      Theme *m_pTheme;
  
      void addTheme( const BuilderData::Theme &rData );
 +    /// Nocturne: the tooltip, made once the skin's fonts exist
 +    void addTooltip( const BuilderData::Theme &rData );
++    /// Nocturne: a label or tooltip in VLC's language, for a skin that asks for it
++    std::string translated( const std::string &rText ) const;
      void addIniFile( const BuilderData::IniFile &rData );
      void addBitmap( const BuilderData::Bitmap &rData );
      void addSubBitmap( const BuilderData::SubBitmap &rData );
@@ -1104,6 +1165,42 @@ index 4b0b286..c7bb413 100644
  
      /// Get the glyph corresponding to the given code
      Glyph_t &getGlyph( uint32_t code ) const;
+diff --git a/src/ini_file.cpp b/src/ini_file.cpp
+index d52d3f2..735c92e 100644
+--- a/src/ini_file.cpp
++++ b/src/ini_file.cpp
+@@ -33,7 +33,7 @@ IniFile::IniFile( intf_thread_t *pIntf, const std::string &rName,
+ }
+ 
+ 
+-void IniFile::parseFile()
++void IniFile::parseFile( std::map<std::string, std::string> *pOptions )
+ {
+     VarManager *pVarManager = VarManager::instance( getIntf() );
+ 
+@@ -76,6 +76,8 @@ void IniFile::parseFile()
+ 
+                 // Register the value in the var manager
+                 pVarManager->registerConst( name, val );
++                if( pOptions )
++                    (*pOptions)[name] = val;
+             }
+         }
+         fs.close();
+diff --git a/src/ini_file.hpp b/src/ini_file.hpp
+index 4d41441..713c885 100644
+--- a/src/ini_file.hpp
++++ b/src/ini_file.hpp
+@@ -38,7 +38,8 @@ public:
+     virtual ~IniFile() { }
+ 
+     /// Parse the INI file and fill the VarManager
+-    void parseFile();
++    /// Nocturne: pOptions, when given, also gets every "<id>.<section>.<key>" and its value
++    void parseFile( std::map<std::string, std::string> *pOptions = NULL );
+ 
+ private:
+     std::string m_name;
 diff --git a/src/os_factory.hpp b/src/os_factory.hpp
 index 3aff7ba..17e8ee9 100644
 --- a/src/os_factory.hpp
@@ -1617,10 +1714,10 @@ index 710047e..bf765e5 100644
  
  
 diff --git a/src/theme.hpp b/src/theme.hpp
-index f1c65f5..c57ab17 100644
+index f1c65f5..b8fea7d 100644
 --- a/src/theme.hpp
 +++ b/src/theme.hpp
-@@ -55,8 +55,14 @@ public:
+@@ -55,12 +55,28 @@ public:
  
      void loadConfig();
      int readConfig();
@@ -1636,7 +1733,21 @@ index f1c65f5..c57ab17 100644
  
      GenericBitmap *getBitmapById( const std::string &id ) const;
      GenericFont *getFontById( const std::string &id ) const;
-@@ -93,6 +99,7 @@ private:
+ 
++    /// Nocturne: what the skin's <IniFile id="engine"> sets, by "engine.<section>.<key>" (lowercase
++    /// names); empty when the skin doesn't set it. Kept per theme, unlike VarManager's constants,
++    /// which stay registered after a skin change.
++    std::string getEngineOption( const std::string &rName ) const
++    {
++        std::map<std::string, std::string>::const_iterator it = m_engineOptions.find( rName );
++        return it == m_engineOptions.end() ? std::string() : it->second;
++    }
++    std::map<std::string, std::string> m_engineOptions;
++
+ #   define ObjByID( var ) ( const std::string &id ) const \
+         { return var.find_object( id ); }
+     Popup         *getPopupById    ObjByID( m_popups    )
+@@ -93,6 +109,7 @@ private:
          int width;
          int height;
          int visible;
@@ -2965,10 +3076,10 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..eaefcce 100644
+index f508b58..b4f0e58 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
-@@ -25,14 +25,191 @@
+@@ -25,14 +25,208 @@
  
  #include "win32_popup.hpp"
  #include "win32_factory.hpp"
@@ -2986,6 +3097,23 @@ index f508b58..eaefcce 100644
  
 +namespace
 +{
++    // the letter after a label's single '&' (a doubled "&&" is a plain ampersand), lowercase; 0 for none
++    wchar_t accessKey( const wchar_t *pLabel )
++    {
++        for( const wchar_t *p = pLabel; *p; p++ )
++        {
++            if( *p != L'&' )
++                continue;
++            if( p[1] == L'&' )
++            {
++                p++;
++                continue;
++            }
++            return p[1] ? towlower( p[1] ) : 0;
++        }
++        return 0;
++    }
++
 +    // VLC's dark Qt palette (modules/gui/qt/qt.cpp) the way the Fusion style paints a menu with it,
 +    // so these menus match the ones Qt draws for VLC
 +    const COLORREF kBackground = RGB( 19, 19, 19 );
@@ -3161,7 +3289,7 @@ index f508b58..eaefcce 100644
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +219,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +236,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
@@ -3182,7 +3310,7 @@ index f508b58..eaefcce 100644
  }
  
  
-@@ -49,14 +240,302 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +257,302 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -3485,7 +3613,7 @@ index f508b58..eaefcce 100644
  }
  
  
-@@ -72,12 +551,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +568,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
      menuItem.cbSize = sizeof( MENUITEMINFO );
  //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
@@ -3504,7 +3632,7 @@ index f508b58..eaefcce 100644
  }
  
  
-@@ -87,19 +569,147 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +586,183 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
@@ -3630,6 +3758,42 @@ index f508b58..eaefcce 100644
 +        if( s_darkMenus && wParam == MSGF_MENU )
 +            darkenBorder( (HWND)lParam );
 +        return false;
++    case WM_MENUCHAR:
++    {
++        // Nocturne: Windows leaves access keys of owner-drawn items to their owner, so a typed letter
++        // picks the enabled item whose label underlines it (two of them: each press moves between them)
++        HMENU hMenu = (HMENU)lParam;
++        wchar_t key = towlower( (wchar_t)LOWORD( wParam ) );
++        int count = hMenu ? GetMenuItemCount( hMenu ) : 0;
++        int first = -1, after = -1, matches = 0;
++        int current = -1;
++        for( int i = 0; i < count; i++ )
++        {
++            MENUITEMINFOW info = {};
++            info.cbSize = sizeof( info );
++            info.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_DATA;
++            if( !GetMenuItemInfoW( hMenu, i, TRUE, &info ) )
++                continue;
++            if( info.fState & MFS_HILITE )
++                current = i;
++            if( !( info.fType & MFT_OWNERDRAW ) || !info.dwItemData || ( info.fState & MFS_DISABLED ) )
++                continue;
++            if( accessKey( (const wchar_t *)info.dwItemData ) != key )
++                continue;
++            matches++;
++            if( first < 0 )
++                first = i;
++            if( after < 0 && i > current && current >= 0 )
++                after = i;
++        }
++        if( !matches )
++            return false;
++        if( matches == 1 )
++            *pResult = MAKELRESULT( first, MNC_EXECUTE );
++        else
++            *pResult = MAKELRESULT( after >= 0 ? after : first, MNC_SELECT );
++        return true;
++    }
 +    }
 +    return false;
 +}

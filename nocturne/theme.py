@@ -22,6 +22,9 @@ from .raster import (Canvas, cap_height, cone, flatten, glyph_pause, glyph_play,
 PKG = Path(__file__).resolve().parent
 UI = "Inter-Regular.ttf"
 UI_MEDIUM = "Inter-Medium.ttf"
+# translate: menu labels and tooltips go through VLC's catalog, so they're spelled as VLC 3.0.24's msgids
+# (tests/vlc_msgids.txt lists the ones the skin uses)
+ENGINE_INI = "[skin]\ntranslate=yes\n"
 UI_SEMI = "Inter-SemiBold.ttf"
 TRANSPARENT = "#FF00FF"  # skins2 treats one color as transparent; pick one we never draw
 
@@ -401,8 +404,8 @@ class Build:
         label = "Continue where you left off"
         w = math.ceil(text_width(label, UI, P(13))) + 2 * P(12)
         ids = self.label_button(f"resume_{bg[1:]}", label, w, h, bg=bg, text_color=C.ACCENT, radius=5)
-        return self.button(f"{L}_resume", right - w, y, ids, "vlc.resume()", "Continue playback from where it "
-                           "stopped", "tr-tr", visible="engine.canResume")
+        return self.button(f"{L}_resume", right - w, y, ids, "vlc.resume()",
+                           "Continue playback where you left off", "tr-tr", visible="engine.canResume")
 
     def sidebar(self, L: str, cond: str | None, video_in_tile: bool) -> list[str]:
         P, SBW, CT, CH = self.P, self.SBW, self.CT, self.CH
@@ -672,15 +675,15 @@ class Build:
         loop_one = self.icon_button("btn_loop_one", self.lucide("repeat-1"), b, color=C.ACCENT,
                                     hover_color=C.ACCENT_HOVER)
         out.append(self.checkbox(f"{L}_loop", lx, by, loop_off, loop_all, "playlist.isLoop", "playlist.setLoop(true)",
-                                 "playlist.setLoop(false);playlist.setRepeat(true)", "Loop All", "Loop One", anchor,
+                                 "playlist.setLoop(false);playlist.setRepeat(true)", "Repeat All", "Repeat One", anchor,
                                  visible="not playlist.isRepeat"))
-        out.append(self.button(f"{L}_loop1", lx, by, loop_one, "playlist.setRepeat(false)", "Loop Off", anchor,
+        out.append(self.button(f"{L}_loop1", lx, by, loop_one, "playlist.setRepeat(false)", "Repeat Off", anchor,
                                visible="playlist.isRepeat"))
         sh_off = self.icon_button("btn_shuffle", self.lucide("shuffle"), b)
         sh_on = self.icon_button("btn_shuffle_on", self.lucide("shuffle"), b, color=C.ACCENT,
                                  hover_color=C.ACCENT_HOVER)
         out.append(self.checkbox(f"{L}_shuffle", lx + P(36), by, sh_off, sh_on, "playlist.isRandom",
-                                 "playlist.setRandom(true)", "playlist.setRandom(false)", "Shuffle", "Shuffle Off",
+                                 "playlist.setRandom(true)", "playlist.setRandom(false)", "Random On", "Random Off",
                                  anchor))
         # chapters, for any input that has them (discs, chaptered MKV and MP4); skins2 sets dvd.isActive from
         # the input's chapter count
@@ -688,9 +691,9 @@ class Build:
         out.append(self.image(f"{L}_div3", cdx, y0 + (CTRL - P(20)) // 2, div, anchor, visible="dvd.isActive"))
         ch_prev = self.icon_button("btn_ch_prev", self.lucide("chevrons-left"), b)
         ch_next = self.icon_button("btn_ch_next", self.lucide("chevrons-right"), b)
-        out.append(self.button(f"{L}_ch_prev", cdx + P(12), by, ch_prev, "dvd.previousChapter()", "Previous Chapter",
+        out.append(self.button(f"{L}_ch_prev", cdx + P(12), by, ch_prev, "dvd.previousChapter()", "Previous chapter",
                                anchor, visible="dvd.isActive"))
-        out.append(self.button(f"{L}_ch_next", cdx + P(48), by, ch_next, "dvd.nextChapter()", "Next Chapter",
+        out.append(self.button(f"{L}_ch_next", cdx + P(48), by, ch_next, "dvd.nextChapter()", "Next chapter",
                                anchor, visible="dvd.isActive"))
         # volume, right aligned
         lw, hw = P(92), P(18) | 1
@@ -728,7 +731,7 @@ class Build:
         faster = self.icon_button("btn_faster", self.lucide("plus"), b)
         out.append(self.button(f"{L}_slower", rx - b, by, slower, "vlc.slower()", "Slower", ranchor))
         out.append(self.button(f"{L}_speed", rx, by, self.flat_button("btn_speed", rw, b), "vlc.normalSpeed()",
-                               "Normal Speed", ranchor))
+                               "Revert to normal play speed", ranchor))
         out.append(self.text(f"{L}_speed_txt", rx, self.text_y("f_time", y0 + CTRL / 2), rw, "$Rx", "f_time",
                              C.TEXT_2, ranchor, align="center", focus="false"))
         out.append(self.button(f"{L}_faster", fx, by, faster, "vlc.faster()", "Faster", ranchor))
@@ -771,14 +774,14 @@ class Build:
         ab_on = self.icon_button("btn_ab_on", self.ab_glyph(), b, color=C.ACCENT, hover_color=C.ACCENT_HOVER)
         out = [self.checkbox(f"{L}_rec", rx, by, rec_off, rec_on, "vlc.isRecording", "vlc.toggleRecord()",
                              "vlc.toggleRecord()", "Record", "Stop Recording", ranchor, visible=adv),
-               self.button(f"{L}_snap", sx, by, snap, "vlc.snapshot()", "Take Snapshot", ranchor, visible=adv),
+               self.button(f"{L}_snap", sx, by, snap, "vlc.snapshot()", "Take a snapshot", ranchor, visible=adv),
                self.button(f"{L}_ab", abx, by, ab_off, "vlc.abLoop()", "A-B Loop: Mark A", ranchor,
                            visible=f"{adv} and not engine.abA and not engine.abLoop"),
                self.button(f"{L}_ab_a", abx, by, ab_a, "vlc.abLoop()", "A-B Loop: Mark B", ranchor,
                            visible=f"{adv} and engine.abA"),
                self.button(f"{L}_ab_on", abx, by, ab_on, "vlc.abLoop()", "A-B Loop: Clear", ranchor,
                            visible=f"{adv} and engine.abLoop"),
-               self.button(f"{L}_frame", fx, by, frame, "vlc.nextFrame()", "Next Frame", ranchor, visible=adv),
+               self.button(f"{L}_frame", fx, by, frame, "vlc.nextFrame()", "Next frame", ranchor, visible=adv),
                self.image(f"{L}_div5", adx, y0 + (CTRL - P(20)) // 2, div, ranchor, visible=adv)]
         cw = adx + 1 - rx
         out.append(self.image(f"{L}_adv_cover", rx, by, self.bmp("adv_cover", Canvas(cw, b, C.CONTROLS_BG).image()),
@@ -979,35 +982,35 @@ class Build:
                     kids.append(el("MenuItem", {"label": it[0], "action": it[1]}, indent=2))
             return el("PopupMenu", {"id": mid}, kids, indent=1)
 
-        opens = [("Open File...", "dialogs.fileSimple()"), ("Open Multiple Files...", "dialogs.file()"),
-                 ("Open Folder...", "dialogs.directory()"), ("Open Disc...", "dialogs.disc()"),
-                 ("Open Network Stream...", "dialogs.net()")]
-        media_rest = [None, ("Open Playlist...", "playlist.load()"), ("Save Playlist...", "playlist.save()"), None,
-                      ("Convert / Stream...", "dialogs.streamingWizard()"), None, ("Quit", "vlc.quit()")]
-        full_vlc = [None, ("Full VLC Menu...", "dialogs.popup()"), ("Preferences", "dialogs.prefs()")]
+        opens = [("Open &File...", "dialogs.fileSimple()"), ("&Open Multiple Files...", "dialogs.file()"),
+                 ("Open &Folder...", "dialogs.directory()"), ("Open &Disc...", "dialogs.disc()"),
+                 ("Open &Network Stream...", "dialogs.net()")]
+        media_rest = [None, ("Open playlist...", "playlist.load()"), ("Save Playlist...", "playlist.save()"), None,
+                      ("Convert / Stream...", "dialogs.streamingWizard()"), None, ("&Quit", "vlc.quit()")]
+        full_vlc = [None, ("Full VLC Menu...", "dialogs.popup()"), ("&Preferences", "dialogs.prefs()")]
         return [
             # VLC's own skin engine keys popup actions by position and stops running the ones past an item it
             # dropped, so the stock menus hold only actions it knows and the engine's copies (opened through
             # ENGINE_MENUS) put the rest where VLC's standard menus have them
             menu("menu_media", opens + media_rest),
-            menu("menu_media_engine", opens + [("Open Capture Device...", "dialogs.capture()"),
-                                               ("Open Recent Media", "vlc.recentMedia()")] + media_rest),
-            menu("menu_tools", [("Equalizer", "eq.show()"), ("Media Information", "dialogs.fileInfo()"),
-                                ("Messages", "dialogs.messages()")] + full_vlc),
-            menu("menu_tools_engine", [("Equalizer", "eq.show()"), ("Effects and Filters", "dialogs.extended()"),
-                                       ("Media Information", "dialogs.fileInfo()"),
-                                       ("Bookmarks", "dialogs.bookmarks()"), ("Messages", "dialogs.messages()")]
+            menu("menu_media_engine", opens + [("Open &Capture Device...", "dialogs.capture()"),
+                                               ("Open &Recent Media", "vlc.recentMedia()")] + media_rest),
+            menu("menu_tools", [("Equalizer", "eq.show()"), ("Media &Information", "dialogs.fileInfo()"),
+                                ("&Messages", "dialogs.messages()")] + full_vlc),
+            menu("menu_tools_engine", [("Equalizer", "eq.show()"), ("&Effects and Filters", "dialogs.extended()"),
+                                       ("Media &Information", "dialogs.fileInfo()"),
+                                       ("Bookmarks", "dialogs.bookmarks()"), ("&Messages", "dialogs.messages()")]
                  + full_vlc),
             # Qt's Subtitle menu: Add Subtitle File, then the tracks; the engine lists them after Disable
-            menu("menu_subtitle_engine", [("Add Subtitle File...", "dialogs.subtitle()"), None,
+            menu("menu_subtitle_engine", [("Add &Subtitle File...", "dialogs.subtitle()"), None,
                                           ("Disable", "vlc.subtitleTracks()")]),
             menu("menu_view", [("Show Playlist", "main.setLayout(library_video)"),
                                ("Hide Playlist", "main.setLayout(player)"),
                                ("Minimal View", "main.setLayout(minimal)"), None,
-                               ("Fullscreen", "vlc.fullscreen()"), ("Always on Top", "vlc.onTop()"), None,
+                               ("&Fullscreen", "vlc.fullscreen()"), ("Always on &top", "vlc.onTop()"), None,
                                ("Equalizer", "eq.show()"), ("Change Skin...", "dialogs.changeSkin()"),
                                # engine only, so it stays last (VLC's own skin engine drops it)
-                               ("Advanced Controls", "option.toggle(advanced)")]),
+                               ("&Advanced Controls", "option.toggle(advanced)")]),
         ]
 
     def theme_xml(self) -> str:
@@ -1026,7 +1029,10 @@ class Build:
         if soft:
             raise ValueError(f"bitmaps with soft alpha would render with dark edges in skins2: {soft}")
         self._pack()
-        body = [info, *self._fonts, *self._bitmaps, *popups, *windows]
+        # engine.ini asks the engine for its per-skin features; VLC's own skin engine only stores its keys
+        self.files["engine.ini"] = ENGINE_INI.encode("ascii")
+        engine_ini = el("IniFile", {"id": "engine", "file": "engine.ini"}, indent=1)
+        body = [info, engine_ini, *self._fonts, *self._bitmaps, *popups, *windows]
         check_ids("\n".join(body))
         head = ('<?xml version="1.0" encoding="utf-8"?>\n'
                 '<!DOCTYPE Theme PUBLIC "-//VideoLAN//DTD VLC Skins V2.0//EN" "skin.dtd">\n')

@@ -1,0 +1,47 @@
+# msgids from VLC 3.0.24's po/vlc.pot (none with a msgctxt) that the skin's labels and tooltips use
+&Advanced Controls
+&Effects and Filters
+&Fullscreen
+&Messages
+&Open Multiple Files...
+&Preferences
+&Quit
+Add &Subtitle File...
+Always on &top
+Bookmarks
+Continue playback where you left off
+Convert / Stream...
+Disable
+Equalizer
+Faster
+Fullscreen
+Leave Fullscreen
+Media &Information
+Minimize
+Mute
+Next
+Next chapter
+Next frame
+Open &Capture Device...
+Open &Disc...
+Open &File...
+Open &Folder...
+Open &Network Stream...
+Open &Recent Media
+Open playlist...
+Pause
+Play
+Preamp
+Previous
+Previous chapter
+Random Off
+Random On
+Record
+Repeat All
+Repeat Off
+Repeat One
+Revert to normal play speed
+Save Playlist...
+Slower
+Stop
+Take a snapshot
