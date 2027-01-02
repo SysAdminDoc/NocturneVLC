@@ -9,7 +9,7 @@ The private desktop keeps the app off the user's screen. Optional environment va
   DESK_STDERR=<file>      the app's stdout and stderr go to this file (a failed assertion's message, say)
   DESK_STEPS="..."        semicolon-separated steps run after the first capture, against the biggest
                           window (coordinates are window pixels):
-                            click:x,y   move:x,y   wait:seconds   snap:name
+                            click:x,y   dclick:x,y   move:x,y   wait:seconds   snap:name
                             rect   (prints the biggest window's screen rectangle)
                             window:x,y   (later steps go to the top window holding screen point x,y
                                           instead of the biggest, for when a fullscreen video is bigger)
@@ -37,7 +37,7 @@ The private desktop keeps the app off the user's screen. Optional environment va
                                        elsewhere; without it hover states and tooltips vanish at once. Builds
                                        build/noleave.dll from tools/noleave.c with MSYS2's gcc the first time)
                           A step that finds no window ends the steps; the app and desktop are still closed.
-                          A negative x or y in click, move and down counts from the right or bottom edge.
+                          A negative x or y in click, dclick, move and down counts from the right or bottom edge.
 """
 import ctypes, os, subprocess, sys, time, uuid
 from ctypes import wintypes
@@ -238,7 +238,7 @@ if resize and windows():
     time.sleep(2.0)
 snap('')
 
-WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0001
+WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_LBUTTONDBLCLK, MK_LBUTTON = 0x0200, 0x0201, 0x0202, 0x0203, 0x0001
 KEYS = {'esc': 0x1B, 'enter': 0x0D, 'tab': 0x09, 'delete': 0x2E, 'up': 0x26, 'down': 0x28, 'left': 0x25,
         'right': 0x27}
 MODIFIERS = {'ctrl': (0x11, 0xA2), 'shift': (0x10, 0xA0), 'alt': (0x12, 0xA4)}  # generic and left virtual keys
@@ -442,14 +442,19 @@ def run_step(step):
         time.sleep(0.3)
         user32.PostMessageW(ok, 0x00F5, 0, 0)  # BM_CLICK
         time.sleep(1.0)
-    elif kind in ('click', 'move'):
+    elif kind in ('click', 'dclick', 'move'):
         hwnd = biggest()
         px, py = window_point(hwnd, arg)
         lp = (py << 16) | (px & 0xFFFF)
         user32.PostMessageW(hwnd, WM_MOUSEMOVE, 0, lp)
         time.sleep(0.15)
-        if kind == 'click':
+        if kind != 'move':
             user32.PostMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, lp)
+            time.sleep(0.08)
+            user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, lp)
+        if kind == 'dclick':  # Windows only makes a double-click from real input, so post its second half
+            time.sleep(0.08)
+            user32.PostMessageW(hwnd, WM_LBUTTONDBLCLK, MK_LBUTTON, lp)
             time.sleep(0.08)
             user32.PostMessageW(hwnd, WM_LBUTTONUP, 0, lp)
         time.sleep(0.6)

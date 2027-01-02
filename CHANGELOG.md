@@ -17,6 +17,7 @@
 - With the engine, most of the skin's menu items and tooltips follow VLC's language (Tools > Preferences > Interface > Language). Media, Tools, View and Subtitle now use VLC's own wording where VLC has it, so its translations cover them, and typing an underlined letter in an open menu picks that item. The menu bar and the button names are drawn into the skin, so they stay English.
 - With the engine, a skin picked as a plain `theme.xml` no longer logs a "no XML found" error before it loads.
 - With the engine, the playlist shows only what's in it. The "Media Library" row at the end and the "Playlist" row in an empty playlist are gone, as in VLC's standard playlist.
+- `tools/capture.py` takes `dclick:x,y` steps. Windows only turns real input into a double-click, so the step posts the second click as one.
 
 ## v0.0.5 - 2026-12-31
 
