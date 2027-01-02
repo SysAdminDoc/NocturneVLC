@@ -55,6 +55,8 @@ Setup copies every size in the colors you picked to `%APPDATA%\vlc\skins\Nocturn
 
 Setup also adds the Nocturne engine, VLC's skin engine with its Windows bugs fixed (maximize stops at the taskbar, for one) plus the extras this page marks "with the engine". With the dark and true-black colors it turns on VLC's own dark mode too. The [engine notes](engine/README.md) explain both.
 
+If you like another skin and only want the engine's fixes for it, pick "Just the engine" on Setup's first page, or pass `/MODE=engine`. VLC keeps its skin and dark mode, and running Setup again lets you switch.
+
 VLC 4 can't run the skin yet, so with VLC 4 Setup copies the skin and leaves VLC on its own interface.
 
 To install by hand, take the skin file for your scaling (`Nocturne-100.vlt` up to `Nocturne-300.vlt`, see Settings > System > Display > Scale) from the same release. The light ones are named `Nocturne-Light-125.vlt` and so on, and the true-black ones `Nocturne-Black-125.vlt`. In VLC, open Tools > Preferences, pick "Use custom skin", browse to the file, save and restart VLC. A hand install gets the skin without the engine's fixes.
