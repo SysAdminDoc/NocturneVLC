@@ -295,7 +295,7 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/controls/ctrl_tree.cpp b/controls/ctrl_tree.cpp
-index f851a25..b88cb21 100644
+index f851a25..b32927b 100644
 --- a/controls/ctrl_tree.cpp
 +++ b/controls/ctrl_tree.cpp
 @@ -74,6 +74,21 @@ CtrlTree::CtrlTree( intf_thread_t *pIntf,
@@ -320,17 +320,27 @@ index f851a25..b88cb21 100644
  CtrlTree::~CtrlTree()
  {
      m_rTree.delObserver( this );
-@@ -140,6 +155,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+@@ -140,6 +155,19 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
      (void)rTree;
      if( arg->type == arg->ItemInserted )
      {
 +        // Nocturne: the first row of a tree that had none becomes the first one shown
 +        if( m_firstPos == m_rTree.end() )
 +            m_firstPos = getFirstFromSlider();
++        // Nocturne: so does a new top row just above the first one shown. In playlist-only mode the top
++        // row is an item, and a folder that expands in its place can have its files added after the
++        // folder's row was deleted, which had already moved the view down to the next row
++        else
++        {
++            Iterator next = arg->it;
++            ++next; // the next row shown, flat or not
++            if( arg->it == m_rTree.begin() && next == m_firstPos )
++                m_firstPos = arg->it;
++        }
          if( isItemVisible( arg->it ) )
          {
              makeImage();
-@@ -177,7 +195,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+@@ -177,7 +205,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
          if( m_lastClicked == arg->it )
          {
              m_lastClicked = getNearestItem( arg->it );
@@ -341,7 +351,7 @@ index f851a25..b88cb21 100644
          }
      }
      else if( arg->type == arg->ItemDeleted )
-@@ -637,10 +657,23 @@ void CtrlTree::makeImage()
+@@ -637,10 +667,23 @@ void CtrlTree::makeImage()
          {
              uint32_t color = it->isPlaying() ? m_playColor : m_fgColor;
              int depth = m_flat ? 1 : it->depth();
@@ -366,7 +376,7 @@ index f851a25..b88cb21 100644
                  return;
              }
              if( it->size() )
-@@ -656,6 +689,7 @@ void CtrlTree::makeImage()
+@@ -656,6 +699,7 @@ void CtrlTree::makeImage()
                  if( yPos2 >= height )
                  {
                      delete pText;
@@ -374,7 +384,7 @@ index f851a25..b88cb21 100644
                      break;
                  }
                  // Draw the icon in front of the text
-@@ -669,6 +703,7 @@ void CtrlTree::makeImage()
+@@ -669,6 +713,7 @@ void CtrlTree::makeImage()
              if( yPos >= height )
              {
                  delete pText;
@@ -382,7 +392,7 @@ index f851a25..b88cb21 100644
                  break;
              }
  
-@@ -683,6 +718,14 @@ void CtrlTree::makeImage()
+@@ -683,6 +728,14 @@ void CtrlTree::makeImage()
              m_pImage->drawBitmap( *pText, 0, ySrc, bitmapWidth * depth, yPos,
                                    pText->getWidth(),
                                    lineHeight, true );
