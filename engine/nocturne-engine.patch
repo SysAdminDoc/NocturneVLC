@@ -294,6 +294,31 @@ index 204fe21..9b186ba 100644
      /// Cursor of the slider
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
+diff --git a/controls/ctrl_tree.cpp b/controls/ctrl_tree.cpp
+index f851a25..7dbdddd 100644
+--- a/controls/ctrl_tree.cpp
++++ b/controls/ctrl_tree.cpp
+@@ -140,6 +140,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+     (void)rTree;
+     if( arg->type == arg->ItemInserted )
+     {
++        // Nocturne: the first row of a tree that had none becomes the first one shown
++        if( m_firstPos == m_rTree.end() )
++            m_firstPos = getFirstFromSlider();
+         if( isItemVisible( arg->it ) )
+         {
+             makeImage();
+@@ -177,7 +180,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+         if( m_lastClicked == arg->it )
+         {
+             m_lastClicked = getNearestItem( arg->it );
+-            m_lastClicked->setSelected( arg->it->isSelected() );
++            // Nocturne: deleting the last row leaves no nearest one
++            if( m_lastClicked != m_rTree.end() )
++                m_lastClicked->setSelected( arg->it->isSelected() );
+         }
+     }
+     else if( arg->type == arg->ItemDeleted )
 diff --git a/parser/builder.cpp b/parser/builder.cpp
 index 423f224..17a5fbe 100644
 --- a/parser/builder.cpp
@@ -1756,10 +1781,10 @@ index f1c65f5..b8fea7d 100644
  
      /// Store the bitmaps by ID
 diff --git a/src/theme_loader.cpp b/src/theme_loader.cpp
-index 53fea53..9124cf8 100644
+index 53fea53..7fb4d5b 100644
 --- a/src/theme_loader.cpp
 +++ b/src/theme_loader.cpp
-@@ -109,7 +109,9 @@ bool ThemeLoader::load( const std::string &fileName )
+@@ -109,13 +109,20 @@ bool ThemeLoader::load( const std::string &fileName )
      // First, we try to un-targz the file, and if it fails we hope it's a XML
      // file...
  
@@ -1770,7 +1795,18 @@ index 53fea53..9124cf8 100644
          return false;
  
      Theme *pNewTheme = getIntf()->p_sys->p_theme;
-@@ -134,7 +136,8 @@ bool ThemeLoader::extract( const std::string &fileName )
+     if( !pNewTheme )
+         return false;
+ 
++    // Nocturne: a skin whose engine.ini says playlist=only gets a playlist of the playlist's items. Set
++    // only once the skin has loaded, since a failed load puts the old skin back
++    VlcProc::instance( getIntf() )->getPlaytreeVar().setPlaylistOnly(
++        pNewTheme->getEngineOption( "engine.skin.playlist" ) == "only" );
++
+     // Restore the theme configuration
+     getIntf()->p_sys->p_theme->loadConfig();
+ 
+@@ -134,7 +141,8 @@ bool ThemeLoader::extract( const std::string &fileName )
  
      if( unarchive( fileName, tempPath ) == false )
      {
@@ -1780,7 +1816,7 @@ index 53fea53..9124cf8 100644
          deleteTempFiles( tempPath );
          return false;
      }
-@@ -187,6 +190,85 @@ bool ThemeLoader::extract( const std::string &fileName )
+@@ -187,6 +195,85 @@ bool ThemeLoader::extract( const std::string &fileName )
      return result;
  }
  
@@ -1866,7 +1902,7 @@ index 53fea53..9124cf8 100644
  bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tempPath )
  {
  #define UPTR_HELPER(type,deleter) []( type * data ) { \
-@@ -214,6 +296,42 @@ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tem
+@@ -214,6 +301,42 @@ bool ThemeLoader::unarchive( const std::string& fileName, const std::string &tem
          return false;
      }
  
@@ -2690,6 +2726,199 @@ index ede1f87..b1e80a1 100644
      /**
       * Store the moving windows in the context of resizing
       * These sets are updated at every start of move
+diff --git a/utils/var_tree.cpp b/utils/var_tree.cpp
+index b77985a..924451f 100644
+--- a/utils/var_tree.cpp
++++ b/utils/var_tree.cpp
+@@ -351,6 +351,16 @@ VarTree::Iterator VarTree::getNextLeaf( Iterator it )
+ 
+ VarTree::Iterator VarTree::getPrevLeaf( Iterator it )
+ {
++    // Nocturne: end() has no siblings to ask; the leaf before it is the last one, if there is any
++    if( it == root()->m_children.end() )
++    {
++        if( root()->m_children.empty() )
++            return it;
++        it = --(root()->m_children.end());
++        while( it->size() )
++            it = --(it->m_children.end());
++        return it;
++    }
+     Iterator it_new = it->getPrevSiblingOrUncle();
+     if( it_new == root()->end() )
+         return it_new;
+@@ -382,8 +392,9 @@ void VarTree::ensureExpanded( const Iterator& it )
+ 
+ int VarTree::countLeafs()
+ {
++    // Nocturne: an empty node is a leaf, but a tree with no rows at all has none
+     if( size() == 0 )
+-        return 1;
++        return m_pParent ? 1 : 0;
+ 
+     int i_count = 0;
+     for( Iterator it = m_children.begin(); it != m_children.end(); ++it )
+@@ -396,6 +407,7 @@ int VarTree::countLeafs()
+ VarTree::Iterator VarTree::firstLeaf()
+ {
+     Iterator b = root()->m_children.begin();
++    if( b == root()->m_children.end() ) return b;  // Nocturne: no rows
+     if( b->size() ) return getNextLeaf( b );
+     return b;
+ }
+@@ -442,7 +454,8 @@ void VarTree::setSliderFromItem( const Iterator& it )
+                           : (visibleItems() - 1);
+ 
+     int index = getIndex( it );
+-    double percentage = (1.0 - (double)index/(double)indexMax);
++    // Nocturne: with one row or none there's nowhere to scroll (and indexMax would divide by zero)
++    double percentage = indexMax > 0 ? (1.0 - (double)index/(double)indexMax) : 1.0;
+ 
+     m_dontMove = true;
+     rVarPos.set( (float)percentage );
+diff --git a/vars/playtree.cpp b/vars/playtree.cpp
+index c0d2fda..0bb0e24 100644
+--- a/vars/playtree.cpp
++++ b/vars/playtree.cpp
+@@ -36,7 +36,7 @@
+ #include "../utils/ustring.hpp"
+ 
+ Playtree::Playtree( intf_thread_t *pIntf )
+-    : VarTree( pIntf ), m_pPlaylist( pl_Get(pIntf) )
++    : VarTree( pIntf ), m_pPlaylist( pl_Get(pIntf) ), m_playlistOnly( false )
+ {
+     getPositionVar().addObserver( this );
+     buildTree();
+@@ -125,8 +125,10 @@ void Playtree::onUpdateItem( int id )
+         }
+ 
+     }
+-    else
++    else if( !m_playlistOnly )
+     {
++        // Nocturne: in playlist-only mode the Media Library's items aren't in the tree, so their updates
++        // have nothing to find
+         msg_Warn( getIntf(), "cannot find node with id %d", id );
+     }
+ }
+@@ -208,11 +210,17 @@ void Playtree::onAppend( int i_id )
+         return;
+     }
+ 
+-    Iterator it_node = findById( pItem->p_parent->i_id );
+-    if( it_node == m_children.end() )
++    // Nocturne: in playlist-only mode the playlist node is the tree itself
++    VarTree *pNode = this;
++    if( !m_playlistOnly || pItem->p_parent != m_pPlaylist->p_playing )
+     {
+-        playlist_Unlock( m_pPlaylist );
+-        return;
++        Iterator it_node = findById( pItem->p_parent->i_id );
++        if( it_node == m_children.end() )
++        {
++            playlist_Unlock( m_pPlaylist );
++            return;
++        }
++        pNode = &*it_node;
+     }
+ 
+     int pos;
+@@ -222,7 +230,7 @@ void Playtree::onAppend( int i_id )
+     UString *pName = getTitle( pItem->p_input );
+     playlist_item_t* current = playlist_CurrentPlayingItem( m_pPlaylist );
+ 
+-    Iterator it = it_node->add(
++    Iterator it = pNode->add(
+         i_id, UStringPtr( pName ), false, pItem == current,
+         false, pItem->i_flags & PLAYLIST_RO_FLAG, pos );
+ 
+@@ -253,16 +261,27 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
+ void Playtree::buildTree()
+ {
+     clear();
++    // Nocturne: clear() drops every row, so the id map must go too, or findById hands out freed rows
++    m_allItems.clear();
+     playlist_Lock( m_pPlaylist );
+ 
+-    for( int i = 0; i < m_pPlaylist->root.i_children; i++ )
++    playlist_item_t *pTop = m_playlistOnly ? m_pPlaylist->p_playing : &m_pPlaylist->root;
++    for( int i = 0; pTop && i < pTop->i_children; i++ )
+     {
+-        buildNode( m_pPlaylist->root.pp_children[i], *this );
++        buildNode( pTop->pp_children[i], *this );
+     }
+ 
+     playlist_Unlock( m_pPlaylist );
+ }
+ 
++void Playtree::setPlaylistOnly( bool only )
++{
++    if( only == m_playlistOnly )
++        return;
++    m_playlistOnly = only;
++    onChange();
++}
++
+ void Playtree::onUpdateSlider()
+ {
+     tree_update descr( tree_update::SliderChanged, end() );
+@@ -278,6 +297,29 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+ 
+     playlist_Lock( m_pPlaylist );
+ 
++    if( m_playlistOnly )
++    {
++        // Nocturne: dropped on the empty part of the list, the files go at the end of the playlist, and
++        // dropped on a row, after it (or into it, when it's an open node)
++        if( p_elem == this )
++        {
++            p_node = m_pPlaylist->p_playing;
++            i_pos = PLAYLIST_END;
++        }
++        else if( p_elem->size() && p_elem->isExpanded() )
++        {
++            p_node = playlist_ItemGetById( m_pPlaylist, p_elem->getId() );
++            i_pos = 0;
++        }
++        else
++        {
++            p_node = p_elem->parent() == this ? m_pPlaylist->p_playing
++                   : playlist_ItemGetById( m_pPlaylist, p_elem->parent()->getId() );
++            i_pos = p_elem->getIndex() + 1;
++        }
++        goto add;
++    }
++
+     if( p_elem == this )
+     {
+         for( Iterator it = m_children.begin(); it != m_children.end(); ++it )
+@@ -315,6 +357,7 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+         i_pos++;
+     }
+ 
++add:
+     if( !p_node )
+         goto fin;
+ 
+diff --git a/vars/playtree.hpp b/vars/playtree.hpp
+index ed930ee..1c5bd1a 100644
+--- a/vars/playtree.hpp
++++ b/vars/playtree.hpp
+@@ -64,7 +64,14 @@ public:
+     ///
+     void insertItems( VarTree& item, const std::list<std::string>& files, bool start );
+ 
++    /// Nocturne: list only the playlist's own items (no Playlist or Media Library rows), for a skin whose
++    /// engine.ini asks for it; rebuilds the tree when the mode changes
++    void setPlaylistOnly( bool only );
++
+ private:
++    /// Nocturne: the tree's top level is the playlist's items, not the playlist root's nodes
++    bool m_playlistOnly;
++
+     /// VLC playlist object
+     playlist_t *m_pPlaylist;
+ 
 diff --git a/vars/time.cpp b/vars/time.cpp
 index 8ca8c4a..a9f74f7 100644
 --- a/vars/time.cpp

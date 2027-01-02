@@ -74,6 +74,15 @@ def test_labels_and_tooltips_are_vlc_msgids_the_engine_translates(scale):
                 assert "&" not in text, text  # FreeType draws tooltips and would show the "&"
 
 
+def test_engine_ini_asks_for_the_engines_playlist_features():
+    files = build(1.25)
+    root = ET.fromstring(files["theme.xml"])
+    ini = [e for e in root.iter("IniFile") if e.get("id") == "engine"]
+    lines = files[ini[0].get("file")].decode("ascii").split()
+    # the engine reads these as engine.skin.<key>; VLC's own skin engine only stores them
+    assert lines[0] == "[skin]" and "playlist=only" in lines
+
+
 def test_chapter_buttons_only_for_inputs_with_chapters():
     root = ET.fromstring(build(1.25)["theme.xml"])
     buttons = {e.get("id"): e for e in root.iter("Button")}
