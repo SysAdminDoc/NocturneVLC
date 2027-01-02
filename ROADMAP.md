@@ -25,13 +25,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: VLC's `default.vlt`, eDark, every Nocturne build, a Winamp 2 `.wsz` and a handful of zip and gzip skins from VLC's addons site load with the engine as before, and a plain `theme.xml` still loads. A RAR, 7z, ISO or bzip2 file renamed `.vlt`, a zip with an ISO 9660 volume at 32 KB and a zip holding a uuencoded block are each refused with a `nocturne` line in Tools > Messages, with no archive module lines after it.
   Complexity: S
 
-- [ ] P2: The engine says which version it is
-  Why: every Troubleshooting step starts from the `nocturne` lines in Tools > Messages, but none of them names the engine build, and the DLL has no version resource. A report can't tell 0.0.5 from 0.0.3, and portable or hand installs have no Setup entry to look at.
-  Evidence: README.md Troubleshooting; the patch's log calls (`msg_Dbg`/`msg_Warn` for features only); `tools/build_engine.py:321` links with `g++ -shared` and no resource file.
-  Touches: `tools/build_engine.py` (pass the version from `nocturne/__init__.py` as a define, compile a VERSIONINFO resource with the toolchain's `windres`, and add `windres` to the tools it checks for), `engine/nocturne-engine.patch` (`src/skin_main.cpp`: one `msg_Info` line at start with the engine and VLC versions, reusing the libvlccore version reader the plugin cache code has), README Troubleshooting.
-  Acceptance: Tools > Messages shows "Nocturne engine 0.0.6 on VLC 3.0.24" (or whatever the versions are) as the first `nocturne` line, at the verbosity the README already asks for. The DLL's Properties > Details shows the Nocturne version and the GPL notice. Both the MSYS2 and the llvm-mingw builds have it, and the import check still passes.
-  Complexity: S
-
 - [ ] P2: Show only the playlist in the skin's playlist
   Why: on Windows every skin playlist ends with a "Media Library" row, because `vlc.exe` turns the media library on, and an empty one shows a "Playlist" row. skins2 lists every child of the playlist root, while VLC's standard playlist view starts at the playlist itself. It's the first thing people see in the default view, and the sidebar has no Media Library entry that would need it.
   Evidence: `modules/gui/skins2/vars/playtree.cpp:253-260` (`buildNode( m_pPlaylist->root.pp_children[i], *this )`); `modules/gui/qt/components/playlist/playlist.cpp:90` (`p_root = p_playlist->p_playing`); the Limits entry above; `nocturne/theme.py` `sidebar()`.

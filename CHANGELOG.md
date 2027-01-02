@@ -7,6 +7,7 @@
 - The README and Setup's log now say the engine is for x64 VLC. VideoLAN also ships VLC 3.0.24 for Windows on ARM, which runs the skin on VLC's own engine, and "64-bit only" read as if it would get the engine too.
 - `tools/release.py --toolchain <folder>` builds the release's engine with llvm-mingw (or another msvcrt mingw-w64 toolchain), and `--jobs` sets how many compilers it runs. MSYS2 has started dropping its MINGW64 packages, so a release doesn't have to depend on them.
 - Building the installer needs Inno Setup 6.7 or newer. `tools/release.py` checks the version and prints it before it builds the engine or clears `dist`.
+- With the engine, Tools > Messages names the engine and VLC versions in a line like "Nocturne engine 0.0.5 on VLC 3.0.24", a moment after the window opens. The engine DLL's Properties > Details show the Nocturne version too, so a bug report can say which build it came from.
 
 ## v0.0.5 - 2026-12-31
 

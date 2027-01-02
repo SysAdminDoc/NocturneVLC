@@ -643,10 +643,18 @@ index 8bfef6f..c27a0d6 100644
  
  #endif
 diff --git a/src/dialogs.cpp b/src/dialogs.cpp
-index 465e310..119fd11 100644
+index 465e310..8cb3aec 100644
 --- a/src/dialogs.cpp
 +++ b/src/dialogs.cpp
-@@ -30,6 +30,7 @@
+@@ -24,12 +24,15 @@
+ 
+ #include <sstream>
+ #include "dialogs.hpp"
++#include "os_factory.hpp"
++#include "os_timer.hpp"
+ #include "../commands/async_queue.hpp"
+ #include "../commands/cmd_change_skin.hpp"
+ #include "../commands/cmd_quit.hpp"
  #include "../commands/cmd_playlist.hpp"
  #include "../commands/cmd_playtree.hpp"
  #include <vlc_playlist.h>
@@ -654,7 +662,7 @@ index 465e310..119fd11 100644
  #include <vlc_modules.h>
  #include <vlc_url.h>
  
-@@ -99,6 +100,44 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
+@@ -99,6 +102,44 @@ void Dialogs::showPlaylistSaveCB( intf_dialog_args_t *pArg )
  }
  
  
@@ -699,8 +707,22 @@ index 465e310..119fd11 100644
  /// Callback called when the popup menu is requested
  static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
                          vlc_value_t old_val, vlc_value_t new_val, void *param )
-@@ -122,13 +161,14 @@ Dialogs::~Dialogs()
+@@ -114,21 +155,28 @@ static int PopupMenuCB( vlc_object_t *p_this, const char *psz_variable,
+ 
+ Dialogs::Dialogs( intf_thread_t *pIntf ):
+     SkinObject( pIntf ), m_pProvider( NULL ), m_pModule( NULL )
++#ifdef _WIN32
++    , m_pVersionTimer( NULL ), m_cmdVersionLine( this )
++#endif
  {
+ }
+ 
+ 
+ Dialogs::~Dialogs()
+ {
++#ifdef _WIN32
++    delete m_pVersionTimer;
++#endif
      if( m_pProvider && m_pModule )
      {
 +        /* Unregister callbacks first (VLC master da7f89c): a popup request
@@ -718,7 +740,31 @@ index 465e310..119fd11 100644
      }
  }
  
-@@ -319,6 +359,54 @@ void Dialogs::showFileInfo()
+@@ -297,9 +345,23 @@ void Dialogs::showMessages()
+     if( m_pProvider && m_pProvider->pf_show_dialog )
+     {
+         m_pProvider->pf_show_dialog( m_pProvider, INTF_DIALOG_MESSAGES, 0, NULL );
++#ifdef _WIN32
++        // the provider opens the window on Qt's thread, so give it a moment before logging
++        if( !m_pVersionTimer )
++            m_pVersionTimer = OSFactory::instance( getIntf() )->createOSTimer( m_cmdVersionLine );
++        if( m_pVersionTimer )
++            m_pVersionTimer->start( 1200, true );
++#endif
+     }
+ }
+ 
++#ifdef _WIN32
++void Dialogs::CmdVersionLine::execute()
++{
++    nocturneVersionLine( getIntf() );
++}
++#endif
++
+ 
+ void Dialogs::showPrefs()
+ {
+@@ -319,6 +381,54 @@ void Dialogs::showFileInfo()
  }
  
  
@@ -774,10 +820,22 @@ index 465e310..119fd11 100644
  {
      if( m_pProvider && m_pProvider->pf_show_dialog )
 diff --git a/src/dialogs.hpp b/src/dialogs.hpp
-index 1a65c04..7b11446 100644
+index 1a65c04..3d670bb 100644
 --- a/src/dialogs.hpp
 +++ b/src/dialogs.hpp
-@@ -83,6 +83,18 @@ public:
+@@ -26,8 +26,11 @@
+ #define DIALOGS_HPP
+ 
+ #include "skin_common.hpp"
++#include "../commands/cmd_generic.hpp"
+ #include <string>
+ 
++class OSTimer;
++
+ struct interaction_dialog_t ;
+ 
+ // Dialogs provider
+@@ -83,6 +86,18 @@ public:
      /// Show the FileInfo dialog
      void showFileInfo();
  
@@ -796,7 +854,7 @@ index 1a65c04..7b11446 100644
      /// Show the Streaming Wizard dialog
      void showStreamingWizard();
  
-@@ -133,6 +145,12 @@ private:
+@@ -133,9 +148,22 @@ private:
      /// Callback for the Save Playlist dialog
      static void showPlaylistSaveCB( intf_dialog_args_t *pArg );
  
@@ -809,6 +867,16 @@ index 1a65c04..7b11446 100644
      /// Dialogs provider module
      intf_thread_t *m_pProvider;
      module_t *m_pModule;
++
++#ifdef _WIN32
++    /// Nocturne: Qt's Messages window shows only lines logged after it opens (it swaps in its own
++    /// logger), so the version line goes out again once the window is up
++    OSTimer *m_pVersionTimer;
++    DEFINE_CALLBACK( Dialogs, VersionLine )
++#endif
+ };
+ 
+ 
 diff --git a/src/fsc_window.cpp b/src/fsc_window.cpp
 index 00955cc..cfbfe13 100644
 --- a/src/fsc_window.cpp
@@ -1108,11 +1176,25 @@ index 17984cb..3407c7f 100644
  
      void show( int xPos, int yPos );
      void hide();
+diff --git a/src/skin_common.hpp b/src/skin_common.hpp
+index d748e51..079610c 100644
+--- a/src/skin_common.hpp
++++ b/src/skin_common.hpp
+@@ -84,6 +84,9 @@ static inline std::string sFromWide( const std::wstring &rWide )
+     free( s );
+     return res;
+ }
++
++/// Nocturne: logs "Nocturne engine <version> on VLC <version>" (skin_main.cpp)
++void nocturneVersionLine( intf_thread_t *pIntf );
+ #endif
+ 
+ //---------------------------------------------------------------------------
 diff --git a/src/skin_main.cpp b/src/skin_main.cpp
-index 69bbf0f..c6af4a0 100644
+index 69bbf0f..7611d01 100644
 --- a/src/skin_main.cpp
 +++ b/src/skin_main.cpp
-@@ -57,6 +57,122 @@
+@@ -57,6 +57,132 @@
  #include "../commands/cmd_resize.hpp"
  #include "../commands/cmd_on_top.hpp"
  
@@ -1152,6 +1234,16 @@ index 69bbf0f..c6af4a0 100644
 +        return true;
 +    }
 +    return false;
++}
++
++// Nocturne: the line a bug report needs, at startup and again when the skin opens Tools > Messages
++void nocturneVersionLine( intf_thread_t *pIntf )
++{
++    std::string vlcVersion;
++    HMODULE core = GetModuleHandleW( L"libvlccore.dll" );
++    if( !core || !libvlccoreVersion( core, vlcVersion ) )
++        vlcVersion = "(unknown version)";
++    msg_Info( pIntf, "Nocturne engine %s on VLC %s", NOCTURNE_VERSION, vlcVersion.c_str() );
 +}
 +
 +static std::wstring folderOf( HMODULE module )
@@ -1235,7 +1327,19 @@ index 69bbf0f..c6af4a0 100644
  //---------------------------------------------------------------------------
  // Local prototypes
  //---------------------------------------------------------------------------
-@@ -136,6 +252,9 @@ static int Open( vlc_object_t *p_this )
+@@ -77,6 +203,11 @@ static int Open( vlc_object_t *p_this )
+ {
+     intf_thread_t *p_intf = (intf_thread_t *)p_this;
+ 
++#ifdef _WIN32
++    // Nocturne: the engine's first line, so a log says which build loaded
++    nocturneVersionLine( p_intf );
++#endif
++
+     // Allocate instance and initialize some members
+     p_intf->p_sys = (intf_sys_t *) calloc( 1, sizeof( intf_sys_t ) );
+     if( p_intf->p_sys == NULL )
+@@ -136,6 +267,9 @@ static int Open( vlc_object_t *p_this )
      skin_load.intf = p_intf;
      vlc_mutex_unlock( &skin_load.mutex );
  
@@ -1245,7 +1349,7 @@ index 69bbf0f..c6af4a0 100644
      return VLC_SUCCESS;
  }
  
-@@ -514,29 +633,22 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
+@@ -514,29 +648,22 @@ static int WindowControl( vout_window_t *pWnd, int query, va_list args )
  vlc_module_begin ()
      set_category( CAT_INTERFACE )
      set_subcategory( SUBCAT_INTERFACE_MAIN )

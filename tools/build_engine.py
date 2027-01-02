@@ -25,6 +25,7 @@ import concurrent.futures as cf
 import hashlib
 import io
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -39,6 +40,7 @@ ENGINE = ROOT / "engine"
 WORK = ROOT / "build" / "engine"
 DOWNLOADS = WORK / "downloads"
 DLL_NAME = "libnocturne_plugin.dll"
+VERSION_FILE = ROOT / "nocturne" / "__init__.py"  # Nocturne's version, which the engine carries too
 
 VLC_VERSION = "3.0.24"
 SOURCES = {
@@ -98,10 +100,10 @@ def find_toolchain(root: Path, folder: str | None) -> Toolchain:
         return Path(exe).absolute()
 
     for prefix in ("", "x86_64-w64-mingw32-"):
-        if all((bin_ / f"{prefix}{n}.exe").is_file() for n in ("gcc", "g++", "dlltool", "ar")):
+        if all((bin_ / f"{prefix}{n}.exe").is_file() for n in ("gcc", "g++", "dlltool", "ar", "windres")):
             return Toolchain(bin_, prefix, work, build_tool("cmake"), build_tool("ninja"))
-    raise SystemExit(f"Need gcc, g++, dlltool and ar in {bin_}. Install mingw-w64-x86_64-gcc or use --toolchain "
-                     "with an msvcrt mingw-w64 toolchain (see engine/README.md).")
+    raise SystemExit(f"Need gcc, g++, dlltool, ar and windres in {bin_}. Install mingw-w64-x86_64-gcc or use "
+                     "--toolchain with an msvcrt mingw-w64 toolchain (see engine/README.md).")
 
 
 def run(cmd: list, **kw) -> subprocess.CompletedProcess:
@@ -287,6 +289,34 @@ def skins2_sources(skins2: Path) -> list[Path]:
     return sorted(found)
 
 
+def engine_version() -> str:
+    """Nocturne's version from nocturne/__init__.py, read as text so the build imports none of the skin's code."""
+    m = re.search(r'^__version__ = "(\d+\.\d+\.\d+)"', VERSION_FILE.read_text(encoding="utf-8"), re.M)
+    if not m:
+        raise SystemExit(f'{VERSION_FILE} has no __version__ = "X.Y.Z" line')
+    return m.group(1)
+
+
+def version_resource(version: str) -> str:
+    """A VERSIONINFO resource, so the DLL's Properties > Details name the build and its license."""
+    numbers = ",".join(version.split(".") + ["0"])
+    strings = {
+        "CompanyName": "SysAdminDoc",
+        "FileDescription": f"Nocturne engine for VLC {VLC_VERSION} (VLC's skins2 with Windows fixes)",
+        "FileVersion": version,
+        "InternalName": "nocturne",
+        "LegalCopyright": "Copyright (C) the VideoLAN team and SysAdminDoc. Free software under the GNU General "
+                          "Public License, version 2 or later.",
+        "OriginalFilename": DLL_NAME,
+        "ProductName": "Nocturne for VLC",
+        "ProductVersion": version,
+    }
+    values = "\n".join(f'      VALUE "{k}", "{v}"' for k, v in strings.items())
+    return (f"1 VERSIONINFO\nFILEVERSION {numbers}\nPRODUCTVERSION {numbers}\nFILEOS 0x40004\nFILETYPE 2\n"
+            f'BEGIN\n  BLOCK "StringFileInfo"\n  BEGIN\n    BLOCK "040904B0"\n    BEGIN\n{values}\n    END\n  END\n'
+            f'  BLOCK "VarFileInfo"\n  BEGIN\n    VALUE "Translation", 0x409, 1200\n  END\nEND\n')
+
+
 def compile_and_link(vlc: Path, freetype: Path, fribidi: Path, implib: Path, tc: Toolchain, jobs: int) -> Path:
     skins2 = vlc / "modules" / "gui" / "skins2"
     obj_dir = tc.work / "obj"
@@ -296,8 +326,10 @@ def compile_and_link(vlc: Path, freetype: Path, fribidi: Path, implib: Path, tc:
     env = tool_env(tc)
     # realpath() comes from VLC's compat folder, which VLC links into every module that needs it
     srcs = skins2_sources(skins2) + [vlc / "compat" / "realpath.c"]
+    version = engine_version()
     flags = ["-O2", "-g0", "-mms-bitfields", "-fno-strict-aliasing", "-Wno-deprecated-declarations",
-             "-DHAVE_CONFIG_H", "-D__PLUGIN__", '-DMODULE_STRING="nocturne"', "-DWIN32_SKINS",
+             "-DHAVE_CONFIG_H", "-D__PLUGIN__", '-DMODULE_STRING="nocturne"', f'-DNOCTURNE_VERSION="{version}"',
+             "-DWIN32_SKINS",
              "-U_OFF_T_", "-U_off_t", f"-I{ENGINE}", f"-I{vlc / 'include'}",
              f"-I{freetype / 'include' / 'freetype2'}", f"-I{fribidi / 'lib'}"]
     print(f"compiling {len(srcs)} files")
@@ -314,6 +346,10 @@ def compile_and_link(vlc: Path, freetype: Path, fribidi: Path, implib: Path, tc:
 
     with cf.ThreadPoolExecutor(jobs) as ex:
         objs = list(ex.map(compile_one, srcs))
+    rc = obj_dir / "version.rc"
+    rc.write_bytes(version_resource(version).encode("ascii"))
+    objs.append(obj_dir / "version.o")
+    run([tc.tool("windres"), "-O", "coff", "-i", rc, "-o", objs[-1]], env=env)
 
     dll = tc.out / DLL_NAME
     # -static keeps libstdc++, libgcc and winpthreads (llvm-mingw: libc++, libunwind and compiler-rt) inside
@@ -421,8 +457,8 @@ def collect_licenses(vlc: Path, freetype_tar: Path, fribidi: Path, tc: Toolchain
 
 
 def source_archive(vlc: Path, tarballs: list[Path], out_dir: Path, toolchain: str) -> Path:
-    """The patched VLC files, the engine folder, this script, the FreeType and FriBidi tarballs, and the
-    toolchain versions the DLL was built with."""
+    """The patched VLC files, the engine folder, this script and the version file it reads, the FreeType and
+    FriBidi tarballs, and the toolchain versions the DLL was built with."""
     def anonymous(info: tarfile.TarInfo) -> tarfile.TarInfo:
         info.uid = info.gid = 0
         info.uname = info.gname = ""
@@ -450,6 +486,7 @@ def source_archive(vlc: Path, tarballs: list[Path], out_dir: Path, toolchain: st
         tf.add(vlc, f"{base}/vlc-{VLC_VERSION}", filter=anonymous)
         tf.add(ENGINE, f"{base}/engine", filter=anonymous)
         tf.add(Path(__file__).resolve(), f"{base}/tools/build_engine.py", filter=anonymous)
+        tf.add(VERSION_FILE, f"{base}/nocturne/__init__.py", filter=anonymous)  # the version the DLL carries
         for t in tarballs:
             tf.add(t, f"{base}/downloads/{t.name}", filter=anonymous)
     return out

@@ -1,7 +1,10 @@
+import ctypes
 import sys
 from pathlib import Path
 
 import pytest
+
+from nocturne import __version__
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import build_engine  # noqa: E402
@@ -26,10 +29,29 @@ def test_check_dll_passes_the_built_engine():
     build_engine.check_dll(BUILT)
 
 
+@pytest.mark.skipif(not BUILT.is_file(), reason="the engine hasn't been built")
+def test_built_engine_carries_the_nocturne_version_and_license():
+    # what Windows shows in the DLL's Properties > Details
+    ver = ctypes.WinDLL("version")
+    size = ver.GetFileVersionInfoSizeW(str(BUILT), None)
+    assert size, "no version resource"
+    data = ctypes.create_string_buffer(size)
+    assert ver.GetFileVersionInfoW(str(BUILT), 0, size, data)
+
+    def value(name):
+        ptr, length = ctypes.c_void_p(), ctypes.c_uint()
+        assert ver.VerQueryValueW(data, rf"\StringFileInfo\040904B0\{name}", ctypes.byref(ptr), ctypes.byref(length))
+        return ctypes.wstring_at(ptr.value, length.value).rstrip("\0")
+
+    assert value("FileVersion") == value("ProductVersion") == __version__
+    assert "GNU General Public License" in value("LegalCopyright")
+
+
 def test_alternate_toolchain_finds_build_tools_without_msys2(tmp_path, monkeypatch):
     folder = tmp_path / "llvm-mingw"
     tools = tmp_path / "build tools"
-    for directory, names in ((folder / "bin", ("gcc", "g++", "dlltool", "ar")), (tools, ("cmake", "ninja"))):
+    for directory, names in ((folder / "bin", ("gcc", "g++", "dlltool", "ar", "windres")),
+                             (tools, ("cmake", "ninja"))):
         directory.mkdir(parents=True)
         for name in names:
             (directory / f"{name}.exe").touch(mode=0o755)

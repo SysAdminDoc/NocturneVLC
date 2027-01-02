@@ -28,6 +28,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - The fullscreen controls keep working after a skin change, and they move over the video on whichever monitor it's playing on. skins2 unhooked them until VLC restarted.
 - Quitting VLC unhooks the right-click menu before VLC's dialogs close, as VLC's master branch does (commit da7f89c). A menu request while VLC was closing could reach dialogs that were already gone.
 - Skin files whose DOCTYPE could pull local files into the skin are refused. The engine accepts only VLC's own skin DTD. It also refuses an internal subset that declares entities, and any file in an encoding that could spell its DOCTYPE differently (UTF-16, UTF-7 or EBCDIC). Files a skin pulls in with `<Include>` get the same check, and a refused one refuses the skin. skins2 reads skins with their DTD on, and VideoLAN's fix only lands in VLC 4. A refused skin is logged in Tools > Messages and handled like any broken skin.
+- The engine logs its version and VLC's when it starts ("Nocturne engine 0.0.5 on VLC 3.0.24") and again a moment after Tools > Messages opens, since that window only shows what's logged while it's open. The DLL has a version resource too, so its Properties > Details show the Nocturne version and the GPL notice.
 
 Any skins2 skin works with it, not just Nocturne.
 
@@ -87,7 +88,7 @@ This puts the output in `build/engine-<folder name>/out`, keeping the default bu
 
 Both builds cache the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 tarballs in `build/engine/downloads` and check their SHA-256 sums. The selected compiler builds FreeType and FriBidi from source. It also builds FriBidi's generators, which run locally to turn the bundled Unicode data into lookup tables. You don't need Meson or a FriBidi package.
 
-The script links both libraries into the patched skins2 DLL and checks its VLC entry point and imports. Only Windows system DLLs, msvcrt and libvlccore are allowed. The output includes FriBidi's license from its tarball and the mingw-w64 runtime and winpthreads licenses from the selected toolchain. The source archive's `TOOLCHAIN.txt` lists the C and C++ compilers, CMake and Ninja versions, plus any MSYS2 packages used.
+The script links both libraries into the patched skins2 DLL and checks its VLC entry point and imports. A version resource compiled with the toolchain's `windres` carries the version from `nocturne/__init__.py`. Only Windows system DLLs, msvcrt and libvlccore are allowed. The output includes FriBidi's license from its tarball and the mingw-w64 runtime and winpthreads licenses from the selected toolchain. The source archive's `TOOLCHAIN.txt` lists the C and C++ compilers, CMake and Ninja versions, plus any MSYS2 packages used.
 
 ## License
 
