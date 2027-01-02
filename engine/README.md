@@ -38,7 +38,7 @@ The installer copies it to `%LOCALAPPDATA%\Programs\NocturneVLC\plugins` and add
 - Winamp 2 skins whose files are named in capitals (`MAIN.BMP`, as most are) load. skins2 matched file names with their case on Windows, so it found no skin in them. Each image that isn't a PNG also gets its own VLC image loader: a shared one hands the decoder's palette to its reused converter, so closing it freed an 8-bit BMP's palette twice and VLC crashed with heap corruption as soon as a Winamp 2 skin loaded (stock skins2 does it too, with a skin whose file names are lowercase).
 - `dialogs.fileSimple()` (Open File) asks for files in a Windows file dialog, adds them in name order and plays the first, like Open File in VLC's standard interface. VLC 3's Qt module answers a skin's simple open with its whole Open Media window, the same one Open Multiple Files opens.
 
-Any skins2 skin works with it, not just Nocturne. Setup's "Just the engine" choice installs it without the skin and leaves VLC's skin and dark mode alone.
+Any skins2 skin works with it, not just Nocturne. Setup's "Just the engine" choice installs it without the skin and leaves VLC's skin and dark mode alone. Picked over a full Nocturne install, it puts back the interface, skin and dark mode VLC had before.
 
 ## How it fits in
 

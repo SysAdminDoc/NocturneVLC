@@ -9,7 +9,9 @@
 ;   /COLORS=light    dark, light or black (true black); default: the last install's, else dark
 ;   /VLCDIR=<folder> VLC's settings folder; default: %APPDATA%\vlc (a portable VLC keeps its own)
 ;   /MODE=engine     just the engine, keeping VLC's current skin (full: skin and engine); default: the last
-;                    install's, else full. A VLC the engine can't load always gets the full install.
+;                    install's, else full. A VLC the engine can't load gets the full install, except when
+;                    engine only was asked for (/MODE=engine, or a silent run after an engine-only install):
+;                    then Setup stops and changes nothing.
 
 #ifndef AppVersion
   #error Build this with tools/release.py, which passes /DAppVersion=...
@@ -166,6 +168,8 @@ var
   EngineArch: String;
   { just the engine: no skin files, and VLC's interface, skin and dark mode stay as they are }
   EngineOnly: Boolean;
+  { a full install was there before this run, so engine only would take the skin off again }
+  WasFull: Boolean;
   ModePage: TInputOptionWizardPage;
   VlcVersion: String;
   UpdateLink: TNewStaticText;
@@ -237,6 +241,15 @@ end;
 function PluginDir: String;
 begin
   Result := ExpandConstant('{app}\plugins');
+end;
+
+{ the PE machine type the installed engine DLL must have }
+function EngineMachine: Integer;
+begin
+  if EngineArch = 'arm64' then
+    Result := $AA64
+  else
+    Result := $8664;
 end;
 
 { The machine type in an exe's PE header: $8664 for x64, $14C for 32-bit x86, $AA64 for ARM64,
@@ -759,8 +772,8 @@ begin
      (CompareText(ExtractFileDir(Value), ExtractFileDir(Skin)) = 0));
 end;
 
-procedure RestoreSkin(OwnInterface: Boolean); forward;
-procedure RestoreDarkMode; forward;
+function RestoreSkin(OwnInterface: Boolean): Boolean; forward;
+function RestoreDarkMode: Boolean; forward;
 
 procedure ApplySkin;
 var
@@ -852,19 +865,27 @@ begin
 end;
 
 { OwnInterface: VLC opens its own interface even when the one saved before Nocturne was another skin (VLC 4,
-  whose skin engine plays video in a window of its own); that skin stays saved as the one to use }
-procedure RestoreSkin(OwnInterface: Boolean);
+  whose skin engine plays video in a window of its own); that skin stays saved as the one to use. False when
+  vlcrc couldn't be read or saved, so the settings to put back are still needed. }
+function RestoreSkin(OwnInterface: Boolean): Boolean;
 var
   Dir, Skin, PrevIntf, PrevSkin, RcPath, Text: String;
 begin
+  Result := True;
   if not RegQueryStringValue(HKCU, RegKey, 'VlcDir', Dir) or
      not RegQueryStringValue(HKCU, RegKey, 'Skin', Skin) or (Skin = '') then
     Exit;
   RegQueryStringValue(HKCU, RegKey, 'PrevIntf', PrevIntf);
   RegQueryStringValue(HKCU, RegKey, 'PrevSkin', PrevSkin);
   RcPath := Dir + '\vlcrc';
-  if not (FileExists(RcPath) and ReadText(RcPath, Text)) then
+  if not FileExists(RcPath) then
     Exit;
+  if not ReadText(RcPath, Text) then
+  begin
+    Log('Could not read ' + RcPath);
+    Result := False;
+    Exit;
+  end;
   if not IsOurSkin(LineValue(GetKeyLine(Text, 'skins2-last')), Skin) then
   begin
     Log('VLC uses another skin now, so its settings stay as they are');
@@ -887,26 +908,40 @@ begin
   if WriteText(RcPath, Text) then
     Log('Put back VLC''s earlier skin settings in ' + RcPath)
   else
+  begin
     Log('Could not save ' + RcPath);
+    Result := False;
+  end;
 end;
 
-{ Dark mode goes back to what it was, unless it was changed since }
-procedure RestoreDarkMode;
+{ Dark mode goes back to what it was, unless it was changed since. False when a file couldn't be read or saved. }
+function RestoreDarkMode: Boolean;
 var
   Dir, PrevDark, PrevStyle, RcPath, Ini, Text: String;
 begin
+  Result := True;
   if not RegQueryStringValue(HKCU, RegKey, 'VlcDir', Dir) then
     Exit;
   RcPath := Dir + '\vlcrc';
-  if RegQueryStringValue(HKCU, RegKey, 'PrevDark', PrevDark) and FileExists(RcPath) and
-     ReadText(RcPath, Text) and (GetKeyLine(Text, 'qt-dark-palette') = DarkLine) then
+  if RegQueryStringValue(HKCU, RegKey, 'PrevDark', PrevDark) and FileExists(RcPath) then
   begin
-    if PrevDark = '' then
-      PrevDark := '#qt-dark-palette=0';
-    if WriteText(RcPath, SetKeyLine(Text, 'qt-dark-palette', PrevDark)) then
-      Log('Put back VLC''s dark mode setting')
-    else
-      Log('Could not save ' + RcPath);
+    if not ReadText(RcPath, Text) then
+    begin
+      Log('Could not read ' + RcPath);
+      Result := False;
+    end
+    else if GetKeyLine(Text, 'qt-dark-palette') = DarkLine then
+    begin
+      if PrevDark = '' then
+        PrevDark := '#qt-dark-palette=0';
+      if WriteText(RcPath, SetKeyLine(Text, 'qt-dark-palette', PrevDark)) then
+        Log('Put back VLC''s dark mode setting')
+      else
+      begin
+        Log('Could not save ' + RcPath);
+        Result := False;
+      end;
+    end;
   end;
   Ini := Dir + '\' + QtIni;
   if RegQueryStringValue(HKCU, RegKey, 'PrevQtStyle', PrevStyle) and
@@ -914,36 +949,61 @@ begin
   begin
     if PrevStyle = NoValue then
       DeleteIniEntry('MainWindow', 'QtStyle', Ini)
-    else
-      SetIniString('MainWindow', 'QtStyle', PrevStyle, Ini);
+    else if not SetIniString('MainWindow', 'QtStyle', PrevStyle, Ini) then
+    begin
+      Log('Could not save ' + Ini);
+      Result := False;
+      Exit;
+    end;
     Log('Put back VLC''s interface style');
   end;
 end;
 
+{ the eight sizes Setup installs, then the folder if nothing else is in it }
+procedure RemoveSkinFiles(const Dir: String);
+var
+  I: Integer;
+begin
+  for I := 0 to ScaleCount - 1 do
+    DeleteFile(Dir + '\Nocturne-' + IntToStr(ScaleAt(I)) + '.vlt');
+  if RemoveDir(Dir) then
+    Log('Removed ' + Dir)
+  else
+    Log('Removed the skin files from ' + Dir + ', and the other files there stay');
+end;
+
 { Engine only: VLC keeps the skin it uses. Coming from a full install, the interface, skin, dark mode and Qt
   style VLC had before Nocturne go back and the saved values go with them, so a later full install records
-  them again. The skin's own folder goes too, once VLC no longer points at it. }
+  them again. If vlcrc or the Qt ini can't be saved, the values stay for the next run or the uninstall. The
+  skin's own files go too, once VLC no longer points at them. }
 procedure KeepCurrentSkin;
 var
   OldDir, Text: String;
+  Restored: Boolean;
 begin
   if RegValueExists(HKCU, RegKey, 'Skin') then
   begin
     Log('Switching to the engine only, so VLC gets back the settings it had before Nocturne');
-    RestoreSkin(False);
-    RestoreDarkMode;
-    RegDeleteValue(HKCU, RegKey, 'PrevIntf');
-    RegDeleteValue(HKCU, RegKey, 'PrevSkin');
-    RegDeleteValue(HKCU, RegKey, 'PrevDark');
-    RegDeleteValue(HKCU, RegKey, 'PrevQtStyle');
-    RegDeleteValue(HKCU, RegKey, 'Skin');
-    if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and DirExists(OldDir + '\skins\Nocturne') then
+    Restored := RestoreSkin(False);
+    if not RestoreDarkMode then
+      Restored := False;
+    if not Restored then
+      Log('Some of VLC''s earlier settings could not be put back, so Setup keeps them for the next run')
+    else
     begin
-      if FileExists(OldDir + '\vlcrc') and
-         (not ReadText(OldDir + '\vlcrc', Text) or PointsAtNocturne(GetKeyLine(Text, 'skins2-last'))) then
-        Log('VLC may still open the skin in ' + OldDir + '\skins\Nocturne, so it stays')
-      else if DelTree(OldDir + '\skins\Nocturne', True, True, True) then
-        Log('Removed ' + OldDir + '\skins\Nocturne');
+      RegDeleteValue(HKCU, RegKey, 'PrevIntf');
+      RegDeleteValue(HKCU, RegKey, 'PrevSkin');
+      RegDeleteValue(HKCU, RegKey, 'PrevDark');
+      RegDeleteValue(HKCU, RegKey, 'PrevQtStyle');
+      RegDeleteValue(HKCU, RegKey, 'Skin');
+      if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and DirExists(OldDir + '\skins\Nocturne') then
+      begin
+        if FileExists(OldDir + '\vlcrc') and
+           (not ReadText(OldDir + '\vlcrc', Text) or PointsAtNocturne(GetKeyLine(Text, 'skins2-last'))) then
+          Log('VLC may still open the skin in ' + OldDir + '\skins\Nocturne, so it stays')
+        else
+          RemoveSkinFiles(OldDir + '\skins\Nocturne');
+      end;
     end;
   end
   else
@@ -1006,6 +1066,27 @@ begin
   end;
 end;
 
+{ An upgrade keeps the size VLC uses now: the Nocturne-NNN.vlt that vlcrc's skins2-last names in the skin's
+  folder (picked by hand, or loaded by the engine for the monitor VLC was on); 0 for none }
+function SavedSize: Integer;
+var
+  Text, Line, Name: String;
+begin
+  Result := 0;
+  if not (FileExists(VlcDir + '\vlcrc') and ReadText(VlcDir + '\vlcrc', Text)) then
+    Exit;
+  Line := GetKeyLine(Text, 'skins2-last');
+  if not PointsAtNocturne(Line) then
+    Exit;
+  Name := Lowercase(ExtractFileName(LineValue(Line)));
+  if (Length(Name) > 13) and (Copy(Name, 1, 9) = 'nocturne-') and (Copy(Name, Length(Name) - 3, 4) = '.vlt') then
+    Result := StrToIntDef(Copy(Name, 10, Length(Name) - 13), 0);
+  if ScaleIndex(Result) < 0 then
+    Result := 0
+  else
+    Log('Keeping the ' + IntToStr(Result) + '% skin VLC uses now');
+end;
+
 { ---- Setup events ---- }
 
 function InitializeSetup: Boolean;
@@ -1027,8 +1108,22 @@ begin
   if (VlcExePath = '') or not GetVersionNumbersString(VlcExePath, VlcVersion) then
     VlcVersion := '';
   EngineOn := DetectEngine;
+  { engine only was asked for, but this VLC can't load the engine: installing the skin instead would change
+    the settings that were meant to stay. An interactive run after an engine-only install shows the skin's
+    pages instead, so the switch is in plain view. }
+  if StartEngineOnly and not EngineOn and ((ExpandConstant('{param:MODE|}') <> '') or WizardSilent) then
+  begin
+    Log('Engine only was asked for, but the engine can''t go in for this VLC, so Setup changes nothing');
+    SuppressibleMsgBox('Setup was asked to install just the Nocturne engine, but the VLC it found can''t load ' +
+      'it, so nothing was changed. Run Setup with /MODE=full to install the Nocturne skin instead.',
+      mbError, MB_OK, IDOK);
+    Exit;
+  end;
   EngineOnly := EngineOn and StartEngineOnly;
+  WasFull := RegValueExists(HKCU, RegKey, 'Skin');
   Size := SizeFromCommandLine;
+  if Size = 0 then
+    Size := SavedSize;
   if Size = 0 then
     Size := DetectSize;
   Colors := StartColors;
@@ -1056,11 +1151,22 @@ var
   I, Detected, Step: Integer;
   Caption: String;
 begin
-  ModePage := CreateInputOptionPage(wpWelcome, 'What to install', 'Pick the Nocturne skin, or just its engine.',
-    'The Nocturne engine fixes maximize, menus and tooltips in VLC''s skin engine, for any skin. With just the ' +
-    'engine, VLC keeps the skin it uses now.', True, False);
-  ModePage.Add('Nocturne skin and engine');
-  ModePage.Add('Just the engine, for the skin VLC uses now');
+  if WasFull then
+  begin
+    ModePage := CreateInputOptionPage(wpWelcome, 'What to install', 'Pick the Nocturne skin, or just its engine.',
+      'The Nocturne engine fixes maximize, menus and tooltips in VLC''s skin engine, for any skin. Just the ' +
+      'engine takes the Nocturne skin off and puts back the interface and skin VLC had before it.', True, False);
+    ModePage.Add('Nocturne skin and engine');
+    ModePage.Add('Just the engine, for the skin VLC had before Nocturne');
+  end
+  else
+  begin
+    ModePage := CreateInputOptionPage(wpWelcome, 'What to install', 'Pick the Nocturne skin, or just its engine.',
+      'The Nocturne engine fixes maximize, menus and tooltips in VLC''s skin engine, for any skin. With just the ' +
+      'engine, VLC keeps the skin it uses now.', True, False);
+    ModePage.Add('Nocturne skin and engine');
+    ModePage.Add('Just the engine, for the skin VLC uses now');
+  end;
   ModePage.SelectedValueIndex := Ord(EngineOnly);
   ModePage.CheckListBox.OnClickCheck := @ModeClicked;
 
@@ -1105,9 +1211,14 @@ begin
     if EngineOnly then
     begin
       WizardForm.FinishedHeadingLabel.Caption := 'The Nocturne engine is ready';
-      WizardForm.FinishedLabel.Caption := 'VLC keeps the skin it uses now and runs it on the Nocturne engine ' +
-        'the next time it starts.' + #13#10#13#10 +
-        'To remove the engine, uninstall Nocturne for VLC from Settings > Apps.';
+      if WasFull then
+        WizardForm.FinishedLabel.Caption := 'VLC has the interface and skin it had before Nocturne again. ' +
+          'Whatever skin it uses runs on the Nocturne engine from the next time it starts.' + #13#10#13#10 +
+          'To remove the engine, uninstall Nocturne for VLC from Settings > Apps.'
+      else
+        WizardForm.FinishedLabel.Caption := 'VLC keeps the skin it uses now and runs it on the Nocturne engine ' +
+          'the next time it starts.' + #13#10#13#10 +
+          'To remove the engine, uninstall Nocturne for VLC from Settings > Apps.';
       if VlcTooOld then
         WizardForm.FinishedLabel.Caption := WizardForm.FinishedLabel.Caption + #13#10#13#10 + 'VLC ' +
           VlcShown + ' has skin file bugs that VLC 3.0.24 fixed, so please update VLC.'
@@ -1246,6 +1357,13 @@ begin
     else
       RegWriteStringValue(HKCU, RegKey, 'Mode', 'full');
     RemoveLegacySkin;
+    { the plugin folder goes on VLC's path only with the right build in it (a copy skipped after an error
+      leaves none, or an older install's for another machine type) }
+    if EngineOn and (ExeMachine(PluginDir + '\' + EngineDll) <> EngineMachine) then
+    begin
+      Log('The engine in ' + PluginDir + ' is missing or not the ' + EngineArch + ' build, so it is left out');
+      EngineOn := False;
+    end;
     if EngineOn then
     begin
       AddPluginPath;
@@ -1264,11 +1382,16 @@ end;
 { ---- Uninstall events ---- }
 
 function InitializeUninstall: Boolean;
+var
+  Mode: String;
 begin
   Result := False;
   if RefuseElevated('Uninstall') then
     Exit;
-  Result := WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
+  if RegQueryStringValue(HKCU, RegKey, 'Mode', Mode) and (Mode = 'engine') then
+    Result := WaitForVlcToClose('VLC has the Nocturne engine loaded, so it can''t be removed while VLC runs.')
+  else
+    Result := WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

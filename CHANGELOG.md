@@ -12,7 +12,7 @@
 - `tools/capture.py` takes `delete`, letters and digits in `key:` steps, sends the app's output to a file with `DESK_STDERR`, and says when the app had already exited and with what code.
 - `tools/capture.py` leaves windows that sit off every monitor out of the composite image. A tooltip parked far below the screen made the composite run out of memory.
 - Setup is built with Inno Setup 7 now. `tools/release.py` looks for Inno Setup 7 before 6 when the `ISCC` variable and `PATH` don't name one.
-- Setup can install just the engine, for people who use another skin. Its first page asks, and "Just the engine" leaves VLC's skin and dark mode as they are. Switching a full install to engine-only puts back the skin and dark mode VLC had before Nocturne, an upgrade keeps the choice, and `/MODE=engine` picks it from the command line.
+- Setup can install just the engine, for people who use another skin. Its first page asks, and "Just the engine" leaves VLC's skin and dark mode as they are. Switching a full install to engine-only puts back the interface, skin and dark mode VLC had before Nocturne, an upgrade keeps the choice, and `/MODE=engine` picks it from the command line. When the VLC it finds can't load the engine, a `/MODE=engine` or silent engine-only run stops with a message and changes nothing.
 - With the engine, most of the skin's menu items and tooltips follow VLC's language (Tools > Preferences > Interface > Language). Media, Tools, View and Subtitle now use VLC's own wording where VLC has it, so its translations cover them, and typing an underlined letter in an open menu picks that item. The menu bar and the button names are drawn into the skin, so they stay English.
 - With the engine, a skin picked as a plain `theme.xml` no longer logs a "no XML found" error before it loads.
 - With the engine, the playlist shows only what's in it. The "Media Library" row at the end and the "Playlist" row in an empty playlist are gone, as in VLC's standard playlist.
@@ -21,6 +21,7 @@
 - With the engine, Winamp 2 skins (.wsz) load when their files are named in capitals, as most are. VLC's skin engine looked for `main.bmp` exactly and gave up on `MAIN.BMP`. Loading one no longer crashes VLC either, which VLC's own skin engine does as soon as it gets that far.
 - Setup now carries an ARM64 build of the engine and installs it for VideoLAN's ARM64 VLC, which used to run the skin without the engine's fixes. It's built with llvm-mingw's UCRT toolchain, since ARM64 VLC uses the UCRT where the x64 build uses msvcrt. It hasn't been run on an ARM64 PC yet.
 - With the engine, Open File asks for files in a Windows file dialog, adds them in name order and plays the first, like Open File in VLC's standard interface. VLC 3 answered a skin's Open File with its whole Open Media window, the same one Open Multiple Files opens.
+- Running Setup again starts its size page on the size VLC uses now, and a silent upgrade keeps that size. Setup used to go back to the one that matches the display's scale.
 
 ## v0.0.5 - 2026-12-31
 
