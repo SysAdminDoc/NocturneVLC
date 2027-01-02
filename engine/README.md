@@ -103,9 +103,9 @@ Output goes to `build/engine-<folder name>-arm64/out`. FriBidi's table generator
 
 ### What the script builds
 
-Both builds cache the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 tarballs in `build/engine/downloads` and check their SHA-256 sums. The selected compiler builds FreeType and FriBidi from source. It also builds FriBidi's generators, which run locally to turn the bundled Unicode data into lookup tables. You don't need Meson or a FriBidi package.
+Every build caches the VLC 3.0.24, FreeType 2.15.0 and GNU FriBidi 1.0.18 tarballs in `build/engine/downloads` and checks their SHA-256 sums. The selected compiler builds FreeType and FriBidi from source. FriBidi's generators, which run on the build PC to turn the bundled Unicode data into lookup tables, come from its x86_64 compiler. You don't need Meson or a FriBidi package.
 
-The script links both libraries into the patched skins2 DLL and checks its VLC entry point and imports. A version resource compiled with the toolchain's `windres` carries the version from `nocturne/__init__.py`. Only Windows system DLLs, msvcrt and libvlccore are allowed. The output includes FriBidi's license from its tarball and the mingw-w64 runtime and winpthreads licenses from the selected toolchain. The source archive's `TOOLCHAIN.txt` lists the C and C++ compilers, CMake and Ninja versions, plus any MSYS2 packages used.
+The script links both libraries into the patched skins2 DLL and checks its VLC entry point and imports. A version resource compiled with the toolchain's `windres` carries the version from `nocturne/__init__.py`. Only Windows system DLLs, the C runtime VLC uses (msvcrt, or the UCRT on ARM64) and libvlccore are allowed. The output includes FriBidi's license from its tarball and the mingw-w64 runtime and winpthreads licenses from the selected toolchain. The source archive's `TOOLCHAIN.txt` lists the C and C++ compilers, CMake and Ninja versions, plus any MSYS2 packages used.
 
 ## License
 
