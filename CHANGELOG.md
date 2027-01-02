@@ -11,6 +11,7 @@
 - With the engine, a skin file has to be a zip, a tar or plain XML before it reaches libarchive, the library VLC unpacks skins with. VLC's own check let RAR, 7-Zip, XAR, LHA, CPIO and CAB files through, and a zip with an ISO image or a uuencoded block inside went to readers no skin needs. Those are refused now, with a line in Tools > Messages.
 - With the engine, tooltips use Inter at the skin's text size, like the rest of the skin. VLC's skin engine looks up a skin's tooltip font before it loads the skin's fonts, so they fell back to VLC's built-in one. Other skins that name their own tooltip font get tooltips under the engine too, where VLC's engine showed none.
 - `tools/capture.py` takes `delete`, letters and digits in `key:` steps, sends the app's output to a file with `DESK_STDERR`, and says when the app had already exited and with what code.
+- Setup is built with Inno Setup 7 now. `tools/release.py` looks for Inno Setup 7 before 6 when the `ISCC` variable and `PATH` don't name one.
 
 ## v0.0.5 - 2026-12-31
 

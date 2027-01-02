@@ -46,13 +46,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: with the engine, a row with a known length shows it at the right as m:ss or h:mm:ss, a stream without one shows nothing, a long title ends before the time, and the playing row keeps its accent color. A folder of files VLC hasn't read yet gets its lengths as VLC reads them, without reopening the playlist. Other skins under the engine and every skin without it look as they do now.
   Complexity: M
 
-- [ ] P3: Move the installer to Inno Setup 7
-  Why: Inno 7 is the recommended download, and the build PC already has 7.1.1 beside 6.7.4. Setup sets `RedirectionGuard=no` now, so the two reasons it waited are gone: the VLC that "Start VLC" opens doesn't inherit the guard, and 7.2 starts its second Setup process only when the guard is on, so `AddPluginPath`'s environment still reaches that VLC.
-  Evidence: jrsoftware.org is7-whatsnew and is6-whatsnew (6.7.4 notes, 2026-10-28); issrc's main whatsnew for 7.2 ("Setup now always starts a second Setup process when RedirectionGuard is set to yes", PR #653 merged 2026-12-20, and "If you were using the [Code] section to pass environment variables to a process started as the original user, then this no longer works"); `tools/release.py:45` looks only in the "Inno Setup 6" folder.
-  Touches: `installer/Nocturne.iss`, `tools/release.py` (`find_iscc` keeps the `ISCC` variable and PATH first, then tries the "Inno Setup 7" folders before "Inno Setup 6"; `checked_iscc` already prints the version it found), the build line in `README.md`.
-  Acceptance: `tools/release.py` builds Setup with ISCC 7, the dark wizard still renders, an install, upgrade and uninstall round trip leaves `vlcrc` and `vlc-qt-interface.ini` identical apart from the managed keys, and "Start VLC" plays a file from a normal folder and one reached through a junction, with `nocturne` lines in Tools > Messages after a first install.
-  Complexity: S
-
 - [ ] P3: An engine build for ARM64 VLC
   Why: VideoLAN ships VLC 3.0.24 for Windows on ARM (`winarm64/` beside `win64/` and `win32/`). Setup checks the exe's machine type and leaves the engine out for anything but x64, so ARM64 laptops get the skin on VLC's own engine, without the maximize, menu and tooltip fixes.
   Evidence: download.videolan.org/pub/videolan/vlc/3.0.24/ (a `winarm64/` folder dated 22-Sep-2026); `installer/Nocturne.iss` `DetectEngine` (`Machine <> $8664` leaves it out); the llvm-mingw 20261215 msvcrt build the engine already builds with has an `aarch64-w64-mingw32` target (msvcrt is the C runtime VLC 3 uses).

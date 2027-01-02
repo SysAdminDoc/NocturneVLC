@@ -21,6 +21,22 @@ def test_the_real_iscc_reports_a_three_part_version():
     assert version >= release.MIN_INNO  # the installer itself refuses older compilers with #error
 
 
+def test_iscc_lookup_prefers_the_variable_then_inno_7_over_6(monkeypatch, tmp_path):
+    for major in ("6", "7"):
+        (tmp_path / "Programs" / f"Inno Setup {major}").mkdir(parents=True)
+        (tmp_path / "Programs" / f"Inno Setup {major}" / "ISCC.exe").write_bytes(b"")
+    for var in ("ProgramFiles(x86)", "ProgramFiles", "ISCC"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(release.shutil, "which", lambda name: None)
+    assert release.find_iscc() == tmp_path / "Programs" / "Inno Setup 7" / "ISCC.exe"
+    mine = tmp_path / "mine" / "ISCC.exe"
+    mine.parent.mkdir()
+    mine.write_bytes(b"")
+    monkeypatch.setenv("ISCC", str(mine))
+    assert release.find_iscc() == mine
+
+
 def test_an_old_inno_setup_is_refused_before_anything_is_built(monkeypatch, tmp_path):
     fake = tmp_path / "ISCC.exe"
     fake.write_bytes(b"")

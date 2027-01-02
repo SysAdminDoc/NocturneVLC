@@ -3,10 +3,10 @@
 
     .venv\\Scripts\\python tools\\release.py [--toolchain <llvm-mingw msvcrt folder>] [--jobs N]
 
-Needs Inno Setup 6.7 or newer (the dark wizard style and the RedirectionGuard setting) and what
+Needs Inno Setup 7, or 6.7 or newer (the dark wizard style and the RedirectionGuard setting), and what
 tools/build_engine.py needs (git, CMake and Ninja, plus MSYS2's mingw64 gcc unless --toolchain names
 another msvcrt mingw-w64 toolchain, which build_engine.py passes on). ISCC.exe is
-looked up in the ISCC environment variable, then on PATH, then in Inno Setup's default install folders,
+looked up in the ISCC environment variable, then on PATH, then in Inno Setup 7's default install folders and then 6's,
 and its version is checked before the engine is built or dist/ is wiped.
 """
 from __future__ import annotations
@@ -43,12 +43,14 @@ SMALL_SIZES = [58, 77, 97, 116, 124]
 
 
 def find_iscc() -> Path:
+    """The ISCC variable, then PATH, then Inno Setup 7's install folders, then Inno Setup 6's."""
     candidates = [os.environ.get("ISCC", ""), shutil.which("ISCC") or ""]
-    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles(x86)", ""),
-                 os.environ.get("ProgramFiles", "")):
-        if base:
-            candidates += [str(Path(base) / "Programs" / "Inno Setup 6" / "ISCC.exe"),
-                           str(Path(base) / "Inno Setup 6" / "ISCC.exe")]
+    bases = [b for b in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles(x86)", ""),
+                         os.environ.get("ProgramFiles", "")) if b]
+    for major in ("7", "6"):
+        for base in bases:
+            candidates += [str(Path(base) / "Programs" / f"Inno Setup {major}" / "ISCC.exe"),
+                           str(Path(base) / f"Inno Setup {major}" / "ISCC.exe")]
     for c in candidates:
         if c and Path(c).is_file():
             return Path(c)
