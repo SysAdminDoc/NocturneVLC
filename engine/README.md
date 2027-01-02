@@ -35,7 +35,7 @@ Any skins2 skin works with it, not just Nocturne.
 
 The engine answers to the same names as skins2 (`skins2` and `skins`) with a priority one higher, so it takes over whenever VLC asks for the skins interface. That includes after you save VLC's Preferences, which always writes `intf=skins2,any`. It reads skins2's own settings for the skin file, system tray, taskbar, transparency, playlist and video, so those keep working from Preferences. Window positions are the one thing it keeps separately (`nocturne-config` in vlcrc), because they carry the extra maximized field.
 
-If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit VLC or VLC 4 can't load it, so the installer leaves it out for them.
+If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit or ARM64 VLC, or VLC 4, can't load it, so the installer leaves it out for them.
 
 Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see `VLC_PLUGIN_PATH` too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it. After a VLC update the engine rewrites that cache in the background the first time VLC starts with the skin. When VLC's own folder is writable (a portable VLC, say), VLC's cache tool refreshes VLC's own plugin cache in the same run, with what VLC would write there itself.
 

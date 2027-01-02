@@ -65,7 +65,7 @@ Uninstall "Nocturne for VLC" in Settings > Apps. It removes the skin and the eng
 
 ## Troubleshooting
 
-If maximize still covers the taskbar or Tools has no Effects and Filters, the engine isn't loaded. Open Tools > Messages, set the verbosity to 2 and look for lines that start with `nocturne`. No such lines usually means VLC was started by a program that was already running when Setup finished (a file manager, a launcher, a terminal). Windows only hands the engine's `VLC_PLUGIN_PATH` setting to programs started after Setup, so restart that program, or sign out and back in. The engine is 64-bit only, so 32-bit VLC always runs the skin on VLC's own engine.
+If maximize still covers the taskbar or Tools has no Effects and Filters, the engine isn't loaded. Open Tools > Messages, set the verbosity to 2 and look for lines that start with `nocturne`. No such lines usually means VLC was started by a program that was already running when Setup finished (a file manager, a launcher, a terminal). Windows only hands the engine's `VLC_PLUGIN_PATH` setting to programs started after Setup, so restart that program, or sign out and back in. The engine is built for x64 only, so 32-bit and ARM64 VLC always run the skin on VLC's own engine.
 
 VLC 4 reads the skin settings VLC 3 left behind, so after an update to VLC 4 it opens in Nocturne with the video in a separate window (or, in some of its test builds, doesn't open at all). Run Setup again or uninstall Nocturne in Settings > Apps, and either one puts VLC's own interface back.
 

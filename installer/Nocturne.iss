@@ -215,7 +215,7 @@ begin
   if FileExists(S) then Result := S;
 end;
 
-{ ---- the engine: a 64-bit VLC 3 plugin that VLC finds through VLC_PLUGIN_PATH ---- }
+{ ---- the engine: an x64 VLC 3 plugin that VLC finds through VLC_PLUGIN_PATH ---- }
 
 function EngineWanted: Boolean;
 begin
@@ -227,7 +227,8 @@ begin
   Result := ExpandConstant('{app}\plugins');
 end;
 
-{ The machine type in an exe's PE header: $8664 for x64, $14C for 32-bit x86, 0 if unreadable }
+{ The machine type in an exe's PE header: $8664 for x64, $14C for 32-bit x86, $AA64 for ARM64,
+  0 if unreadable }
 function ExeMachine(const FileName: String): Integer;
 var
   Raw: AnsiString;
@@ -242,7 +243,7 @@ begin
   Result := Ord(Raw[PeOffset + 5]) or (Ord(Raw[PeOffset + 6]) shl 8);
 end;
 
-{ A 32-bit VLC or another major version can't load the engine (VLC would fall back to its own skin engine),
+{ A 32-bit or ARM64 VLC, or another major version, can't load the engine (VLC would fall back to its own skin engine),
   so it's left out for one. With no VLC found it goes in for whichever VLC turns up. }
 function DetectEngine: Boolean;
 var
@@ -255,7 +256,7 @@ begin
   Machine := ExeMachine(VlcExePath);
   if (Machine <> 0) and (Machine <> $8664) then
   begin
-    Log('VLC is not a 64-bit build, so the Nocturne engine is left out');
+    Log(Format('VLC is not an x64 build (machine type $%.4x), so the Nocturne engine is left out', [Machine]));
     Result := False;
   end
   else if GetVersionNumbersString(VlcExePath, Version) and (Copy(Version, 1, 2) <> '3.') then
@@ -286,7 +287,7 @@ begin
 end;
 
 { VLC 3.0.23 and earlier have the skin archive path traversal and heap overflow VideoLAN fixed in 3.0.24
-  (SB-VLC-3024). A 32-bit VLC runs its own skin engine for this skin (the Nocturne engine is 64-bit only),
+  (SB-VLC-3024). A 32-bit or ARM64 VLC runs its own skin engine for this skin (the Nocturne engine is x64 only),
   and the rest of an old VLC carries the other fixes it missed, so everyone on one is told to update. }
 function VlcTooOld: Boolean;
 var
@@ -429,7 +430,7 @@ function SystemParametersInfoRect(Action, Param: Cardinal; var Rect: TWorkRect; 
   external 'SystemParametersInfoW@user32.dll stdcall';
 
 { The engine shrinks and moves the window to fit on a first run, so only the smallest window has to fit.
-  VLC's own skin engine (32-bit VLC) opens it at the theme's size and place, so all of that has to. }
+  VLC's own skin engine (32-bit or ARM64 VLC) opens it at the theme's size and place, so all of that has to. }
 function SkinFits(Scale: Integer; const Work: TWorkRect): Boolean;
 begin
   if EngineOn then
