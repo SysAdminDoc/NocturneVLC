@@ -295,7 +295,7 @@ index 204fe21..9b186ba 100644
      CtrlSliderCursor *m_pCursor;
      /// Variable associated to the slider
 diff --git a/controls/ctrl_tree.cpp b/controls/ctrl_tree.cpp
-index f851a25..b32927b 100644
+index f851a25..3b81122 100644
 --- a/controls/ctrl_tree.cpp
 +++ b/controls/ctrl_tree.cpp
 @@ -74,6 +74,21 @@ CtrlTree::CtrlTree( intf_thread_t *pIntf,
@@ -340,7 +340,17 @@ index f851a25..b32927b 100644
          if( isItemVisible( arg->it ) )
          {
              makeImage();
-@@ -177,7 +205,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+@@ -168,6 +196,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+     {
+         if( isItemVisible( arg->it ) )
+             m_bRefreshOnDelete = true;
++        // Nocturne: the row under a drag may be this one or inside it, and a drop would use it; the next
++        // mouse move finds the row again
++        m_itOver = m_rTree.end();
+         // remove all references to arg->it
+         // if it is the one about to be deleted
+         if( m_firstPos == arg->it )
+@@ -177,7 +208,9 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
          if( m_lastClicked == arg->it )
          {
              m_lastClicked = getNearestItem( arg->it );
@@ -351,7 +361,15 @@ index f851a25..b32927b 100644
          }
      }
      else if( arg->type == arg->ItemDeleted )
-@@ -637,10 +667,23 @@ void CtrlTree::makeImage()
+@@ -194,6 +227,7 @@ void CtrlTree::onUpdate( Subject<VarTree, tree_update> &rTree,
+     else if( arg->type == arg->ResetAll )
+     {
+         m_lastClicked = m_rTree.end();
++        m_itOver = m_rTree.end(); // Nocturne: the rebuilt tree has none of the old rows
+         m_firstPos = getFirstFromSlider();
+ 
+         makeImage();
+@@ -637,10 +671,23 @@ void CtrlTree::makeImage()
          {
              uint32_t color = it->isPlaying() ? m_playColor : m_fgColor;
              int depth = m_flat ? 1 : it->depth();
@@ -376,7 +394,7 @@ index f851a25..b32927b 100644
                  return;
              }
              if( it->size() )
-@@ -656,6 +699,7 @@ void CtrlTree::makeImage()
+@@ -656,6 +703,7 @@ void CtrlTree::makeImage()
                  if( yPos2 >= height )
                  {
                      delete pText;
@@ -384,7 +402,7 @@ index f851a25..b32927b 100644
                      break;
                  }
                  // Draw the icon in front of the text
-@@ -669,6 +713,7 @@ void CtrlTree::makeImage()
+@@ -669,6 +717,7 @@ void CtrlTree::makeImage()
              if( yPos >= height )
              {
                  delete pText;
@@ -392,7 +410,7 @@ index f851a25..b32927b 100644
                  break;
              }
  
-@@ -683,6 +728,14 @@ void CtrlTree::makeImage()
+@@ -683,6 +732,14 @@ void CtrlTree::makeImage()
              m_pImage->drawBitmap( *pText, 0, ySrc, bitmapWidth * depth, yPos,
                                    pText->getWidth(),
                                    lineHeight, true );
@@ -3032,7 +3050,7 @@ index 982f0a1..b06b3ac 100644
      /// Variable type
      static const std::string m_type;
 diff --git a/vars/playtree.cpp b/vars/playtree.cpp
-index c0d2fda..7b3013d 100644
+index c0d2fda..428ddbe 100644
 --- a/vars/playtree.cpp
 +++ b/vars/playtree.cpp
 @@ -36,7 +36,7 @@
@@ -3083,7 +3101,16 @@ index c0d2fda..7b3013d 100644
          msg_Warn( getIntf(), "cannot find node with id %d", id );
      }
  }
-@@ -208,11 +217,17 @@ void Playtree::onAppend( int i_id )
+@@ -202,17 +211,25 @@ void Playtree::onAppend( int i_id )
+ 
+     playlist_Lock( m_pPlaylist );
+     pItem = playlist_ItemGetById( m_pPlaylist, i_id );
+-    if( !pItem || !pItem->p_parent )
++    // Nocturne: nor an item the tree already has, which a rebuild (a skin change switching playlist-only
++    // mode) can pick up before its queued append runs
++    if( !pItem || !pItem->p_parent || m_allItems.count( i_id ) )
+     {
+         playlist_Unlock( m_pPlaylist );
          return;
      }
  
@@ -3105,7 +3132,7 @@ index c0d2fda..7b3013d 100644
      }
  
      int pos;
-@@ -222,9 +237,10 @@ void Playtree::onAppend( int i_id )
+@@ -222,9 +239,10 @@ void Playtree::onAppend( int i_id )
      UString *pName = getTitle( pItem->p_input );
      playlist_item_t* current = playlist_CurrentPlayingItem( m_pPlaylist );
  
@@ -3117,7 +3144,7 @@ index c0d2fda..7b3013d 100644
  
      m_allItems[i_id] = &*it;
  
-@@ -242,6 +258,7 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
+@@ -242,6 +260,7 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
          pNode->i_id, UStringPtr( pName ), false,
          playlist_CurrentPlayingItem(m_pPlaylist) == pNode,
          false, pNode->i_flags & PLAYLIST_RO_FLAG );
@@ -3125,7 +3152,7 @@ index c0d2fda..7b3013d 100644
      m_allItems[pNode->i_id] = &*it;
  
      for( int i = 0; i < pNode->i_children; i++ )
-@@ -253,16 +270,27 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
+@@ -253,16 +272,27 @@ void Playtree::buildNode( playlist_item_t *pNode, VarTree &rTree )
  void Playtree::buildTree()
  {
      clear();
@@ -3155,7 +3182,7 @@ index c0d2fda..7b3013d 100644
  void Playtree::onUpdateSlider()
  {
      tree_update descr( tree_update::SliderChanged, end() );
-@@ -278,6 +306,29 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+@@ -278,6 +308,30 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
  
      playlist_Lock( m_pPlaylist );
  
@@ -3165,8 +3192,9 @@ index c0d2fda..7b3013d 100644
 +        // dropped on a row, after it (or into it, when it's an open node)
 +        if( p_elem == this )
 +        {
++            // the position counts up per file, so it starts at the end rather than at PLAYLIST_END (-1)
 +            p_node = m_pPlaylist->p_playing;
-+            i_pos = PLAYLIST_END;
++            i_pos = p_node->i_children;
 +        }
 +        else if( p_elem->size() && p_elem->isExpanded() )
 +        {
@@ -3185,7 +3213,7 @@ index c0d2fda..7b3013d 100644
      if( p_elem == this )
      {
          for( Iterator it = m_children.begin(); it != m_children.end(); ++it )
-@@ -315,6 +366,7 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+@@ -315,11 +369,14 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
          i_pos++;
      }
  
@@ -3193,6 +3221,23 @@ index c0d2fda..7b3013d 100644
      if( !p_node )
          goto fin;
  
++    // Nocturne: the position moves on only after a file was added, so one that fails can't push the next
++    // past the end of its node (playlist_NodeInsert asserts on that)
+     for( std::list<std::string>::const_iterator it = files.begin();
+-         it != files.end(); ++it, i_pos++ )
++         it != files.end(); ++it )
+     {
+         input_item_t *pItem;
+         playlist_item_t *pPlItem;
+@@ -339,6 +396,8 @@ void Playtree::insertItems( VarTree& elem, const std::list<std::string>& files,
+             continue;
+ 
+         pPlItem = playlist_NodeAddInput( m_pPlaylist, pItem, p_node, i_pos );
++        if( likely(pPlItem != NULL) )
++            i_pos++;
+ 
+         if( likely(pPlItem != NULL) && first )
+         {
 diff --git a/vars/playtree.hpp b/vars/playtree.hpp
 index ed930ee..1c5bd1a 100644
 --- a/vars/playtree.hpp
@@ -3613,10 +3658,10 @@ index 9216eb3..6ef4d16 100644
  
  #endif
 diff --git a/win32/win32_popup.cpp b/win32/win32_popup.cpp
-index f508b58..b4f0e58 100644
+index f508b58..7eb622e 100644
 --- a/win32/win32_popup.cpp
 +++ b/win32/win32_popup.cpp
-@@ -25,14 +25,208 @@
+@@ -25,14 +25,215 @@
  
  #include "win32_popup.hpp"
  #include "win32_factory.hpp"
@@ -3634,6 +3679,13 @@ index f508b58..b4f0e58 100644
  
 +namespace
 +{
++    // lowercase for every letter: the C runtime's towlower folds only A to Z in the "C" locale, so a
++    // Cyrillic or accented capital in a translated label never matched the typed letter
++    wchar_t lowerChar( wchar_t c )
++    {
++        return (wchar_t)(ULONG_PTR)CharLowerW( (LPWSTR)(ULONG_PTR)c );
++    }
++
 +    // the letter after a label's single '&' (a doubled "&&" is a plain ampersand), lowercase; 0 for none
 +    wchar_t accessKey( const wchar_t *pLabel )
 +    {
@@ -3646,7 +3698,7 @@ index f508b58..b4f0e58 100644
 +                p++;
 +                continue;
 +            }
-+            return p[1] ? towlower( p[1] ) : 0;
++            return p[1] ? lowerChar( p[1] ) : 0;
 +        }
 +        return 0;
 +    }
@@ -3826,7 +3878,7 @@ index f508b58..b4f0e58 100644
  {
      // Create the popup menu
      m_hMenu = CreatePopupMenu();
-@@ -42,6 +236,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
+@@ -42,6 +243,20 @@ Win32Popup::Win32Popup( intf_thread_t *pIntf, HWND hAssociatedWindow )
          msg_Err( getIntf(), "CreatePopupMenu failed" );
          return;
      }
@@ -3847,7 +3899,7 @@ index f508b58..b4f0e58 100644
  }
  
  
-@@ -49,14 +257,302 @@ Win32Popup::~Win32Popup()
+@@ -49,14 +264,302 @@ Win32Popup::~Win32Popup()
  {
      if( m_hMenu )
          DestroyMenu( m_hMenu );
@@ -4150,7 +4202,7 @@ index f508b58..b4f0e58 100644
  }
  
  
-@@ -72,12 +568,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
+@@ -72,12 +575,15 @@ void Win32Popup::addItem( const std::string &rLabel, int pos )
      menuItem.cbSize = sizeof( MENUITEMINFO );
  //     menuItem.fMask = MIIM_FTYPE | MIIM_ID | MIIM_TYPE | MIIM_STRING;
  //     menuItem.fType = MFT_STRING;
@@ -4169,7 +4221,7 @@ index f508b58..b4f0e58 100644
  }
  
  
-@@ -87,19 +586,183 @@ void Win32Popup::addSeparator( int pos )
+@@ -87,19 +593,183 @@ void Win32Popup::addSeparator( int pos )
      sepItem.cbSize = sizeof( MENUITEMINFO );
      sepItem.fMask = MIIM_FTYPE;
      sepItem.fType = MFT_SEPARATOR;
@@ -4300,7 +4352,7 @@ index f508b58..b4f0e58 100644
 +        // Nocturne: Windows leaves access keys of owner-drawn items to their owner, so a typed letter
 +        // picks the enabled item whose label underlines it (two of them: each press moves between them)
 +        HMENU hMenu = (HMENU)lParam;
-+        wchar_t key = towlower( (wchar_t)LOWORD( wParam ) );
++        wchar_t key = lowerChar( (wchar_t)LOWORD( wParam ) );
 +        int count = hMenu ? GetMenuItemCount( hMenu ) : 0;
 +        int first = -1, after = -1, matches = 0;
 +        int current = -1;
