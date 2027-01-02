@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.0.6 - 2027-01-02
 
-- The VLC that Setup starts from its last page can open files through junctions and links right away (OneDrive Personal Vault is one). Setup passed on a protection that Inno Setup 6.7 turns on for installers, so that VLC couldn't reach them until you restarted it.
+- The VLC that Setup starts from its last page can open files through junctions and links right away (OneDrive Personal Vault is one). Inno Setup 6.7 turns on a protection for installers, and Setup passed it on to that VLC, which then couldn't reach those files until you restarted it.
 - Setup and uninstall stop with a message when they're started with Run as administrator. They'd have changed the administrator's VLC settings instead of yours. On an account with UAC turned off they run as before.
 - `tools/release.py --toolchain <folder>` builds the release's engine with llvm-mingw (or another msvcrt mingw-w64 toolchain), and `--jobs` sets how many compilers it runs. MSYS2 has started dropping its MINGW64 packages, so a release doesn't have to depend on them.
 - Building the installer needs Inno Setup 6.7 or newer. `tools/release.py` checks the version and prints it before it builds the engine or clears `dist`.
-- With the engine, Tools > Messages names the engine and VLC versions in a line like "Nocturne engine 0.0.5 on VLC 3.0.24", a moment after the window opens. The engine DLL's Properties > Details show the Nocturne version too, so a bug report can say which build it came from.
+- With the engine, Tools > Messages names the engine and VLC versions in a line like "Nocturne engine 0.0.6 on VLC 3.0.24", a moment after the skin opens the window. The engine DLL's Properties > Details show the Nocturne version too, so a bug report can say which build it came from.
 - With the engine, a skin file has to be a zip, a tar or plain XML before it reaches libarchive, the library VLC unpacks skins with. VLC's own check let RAR, 7-Zip, XAR, LHA, CPIO and CAB files through, and a zip with an ISO image or a uuencoded block inside went to readers no skin needs. Those are refused now, with a line in Tools > Messages.
 - With the engine, tooltips use Inter at the skin's text size, like the rest of the skin. VLC's skin engine looks up a skin's tooltip font before it loads the skin's fonts, so they fell back to VLC's built-in one. Other skins that name their own tooltip font get tooltips under the engine too, where VLC's engine showed none.
 - `tools/capture.py` takes `delete`, letters and digits in `key:` steps, sends the app's output to a file with `DESK_STDERR`, and says when the app had already exited and with what code.
@@ -14,10 +14,10 @@
 - Setup is built with Inno Setup 7 now. `tools/release.py` looks for Inno Setup 7 before 6 when the `ISCC` variable and `PATH` don't name one.
 - Setup can install just the engine, for people who use another skin. Its first page asks, and "Just the engine" leaves VLC's skin and dark mode as they are. Switching a full install to engine-only puts back the interface, skin and dark mode VLC had before Nocturne, an upgrade keeps the choice, and `/MODE=engine` picks it from the command line. When the VLC it finds can't load the engine, a `/MODE=engine` or silent engine-only run stops with a message and changes nothing.
 - With the engine, most of the skin's menu items and tooltips follow VLC's language (Tools > Preferences > Interface > Language). Media, Tools, View and Subtitle now use VLC's own wording where VLC has it, so its translations cover them, and typing an underlined letter in an open menu picks that item. The menu bar and the button names are drawn into the skin, so they stay English.
-- With the engine, a skin picked as a plain `theme.xml` no longer logs a "no XML found" error before it loads.
+- The engine no longer logs a "no XML found" error before it loads a skin picked as a plain `theme.xml`.
 - With the engine, the playlist shows only what's in it. The "Media Library" row at the end and the "Playlist" row in an empty playlist are gone, as in VLC's standard playlist.
 - `tools/capture.py` takes `dclick:x,y` steps. Windows only turns real input into a double-click, so the step posts the second click as one.
-- With the engine, each playlist row shows the item's length at the right, as VLC's standard playlist does. Files VLC hasn't read yet get theirs as it reads them.
+- Each playlist row shows the item's length at the right under the engine, like VLC's standard playlist. Files VLC hasn't read yet get theirs once it reads them.
 - With the engine, Winamp 2 skins (.wsz) load when their files are named in capitals, as most are. VLC's skin engine looked for `main.bmp` exactly and gave up on `MAIN.BMP`. Loading one no longer crashes VLC either, which VLC's own skin engine does as soon as it gets that far.
 - Setup now carries an ARM64 build of the engine and installs it for VideoLAN's ARM64 VLC, which used to run the skin without the engine's fixes. It's built with llvm-mingw's UCRT toolchain, since ARM64 VLC uses the UCRT where the x64 build uses msvcrt. It hasn't been run on an ARM64 PC yet.
 - With the engine, Open File asks for files in a Windows file dialog, adds them in name order and plays the first, like Open File in VLC's standard interface. VLC 3 answered a skin's Open File with its whole Open Media window, the same one Open Multiple Files opens.
