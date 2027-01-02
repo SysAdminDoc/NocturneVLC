@@ -170,6 +170,10 @@ var
   EngineOnly: Boolean;
   { a full install was there before this run, so engine only would take the skin off again }
   WasFull: Boolean;
+  { switching to engine only couldn't write VLC's earlier settings back, so they're kept for the next run }
+  RestoreFailed: Boolean;
+  { engine only was picked, but the engine DLL didn't go in, so nothing of VLC's was changed }
+  EngineFailed: Boolean;
   ModePage: TInputOptionWizardPage;
   VlcVersion: String;
   UpdateLink: TNewStaticText;
@@ -948,7 +952,16 @@ begin
      (GetIniString('MainWindow', 'QtStyle', '', Ini) = QtStyle) then
   begin
     if PrevStyle = NoValue then
-      DeleteIniEntry('MainWindow', 'QtStyle', Ini)
+    begin
+      { DeleteIniEntry reports nothing, so the entry is read back }
+      DeleteIniEntry('MainWindow', 'QtStyle', Ini);
+      if IniKeyExists('MainWindow', 'QtStyle', Ini) then
+      begin
+        Log('Could not save ' + Ini);
+        Result := False;
+        Exit;
+      end;
+    end
     else if not SetIniString('MainWindow', 'QtStyle', PrevStyle, Ini) then
     begin
       Log('Could not save ' + Ini);
@@ -988,7 +1001,12 @@ begin
     if not RestoreDarkMode then
       Restored := False;
     if not Restored then
-      Log('Some of VLC''s earlier settings could not be put back, so Setup keeps them for the next run')
+    begin
+      { the kept values belong to the VLC folder saved with them, so that folder stays the saved one }
+      Log('Some of VLC''s earlier settings could not be put back, so Setup keeps them for the next run');
+      RestoreFailed := True;
+      Exit;
+    end
     else
     begin
       RegDeleteValue(HKCU, RegKey, 'PrevIntf');
@@ -1149,7 +1167,7 @@ end;
 procedure InitializeWizard;
 var
   I, Detected, Step: Integer;
-  Caption: String;
+  Caption, Notice: String;
 begin
   if WasFull then
   begin
@@ -1170,8 +1188,13 @@ begin
   ModePage.SelectedValueIndex := Ord(EngineOnly);
   ModePage.CheckListBox.OnClickCheck := @ModeClicked;
 
+  { after an engine-only install, a VLC that can't load the engine gets the skin's pages, and says why }
+  Notice := '';
+  if StartEngineOnly and not EngineOn then
+    Notice := 'This VLC can''t load the Nocturne engine, so Setup installs the Nocturne skin this time. ' +
+      'Click Cancel to keep the skin VLC uses now.' + #13#10#13#10;
   SizePage := CreateInputOptionPage(ModePage.ID, 'Skin size', 'Pick the size that matches your display.',
-    'Nocturne is drawn separately for each Windows display scale, so text and icons stay sharp. ' +
+    Notice + 'Nocturne is drawn separately for each Windows display scale, so text and icons stay sharp. ' +
     'The marked size matches this PC (Settings > System > Display > Scale).', True, False);
   Detected := DetectSize;
   for I := 0 to ScaleCount - 1 do
@@ -1211,7 +1234,18 @@ begin
     if EngineOnly then
     begin
       WizardForm.FinishedHeadingLabel.Caption := 'The Nocturne engine is ready';
-      if WasFull then
+      if EngineFailed then
+      begin
+        WizardForm.FinishedHeadingLabel.Caption := 'The Nocturne engine didn''t go in';
+        WizardForm.FinishedLabel.Caption := 'Setup couldn''t copy the engine, so VLC was left as it was. Close ' +
+          'any program that plays video with VLC and run Setup again.';
+      end
+      else if WasFull and RestoreFailed then
+        WizardForm.FinishedLabel.Caption := 'VLC runs on the Nocturne engine from the next time it starts, but ' +
+          'Setup couldn''t save VLC''s settings, so VLC keeps the Nocturne skin for now. Run Setup again to put ' +
+          'back the skin VLC had before.' + #13#10#13#10 +
+          'To remove the engine, uninstall Nocturne for VLC from Settings > Apps.'
+      else if WasFull then
         WizardForm.FinishedLabel.Caption := 'VLC has the interface and skin it had before Nocturne again. ' +
           'Whatever skin it uses runs on the Nocturne engine from the next time it starts.' + #13#10#13#10 +
           'To remove the engine, uninstall Nocturne for VLC from Settings > Apps.'
@@ -1272,10 +1306,23 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Fresh: Integer;
 begin
   Result := '';
   if not WaitForVlcToClose('VLC saves its settings when it closes, so it would switch the skin back.') then
+  begin
     Result := 'VLC is still open. Close VLC and run Setup again.';
+    Exit;
+  end;
+  { VLC saves the size it had on as it closes, which may be one the engine switched to for another monitor.
+    A silent upgrade with no /SIZE= keeps that one; the wizard keeps the size its page showed. }
+  if WizardSilent and (SizeFromCommandLine = 0) then
+  begin
+    Fresh := SavedSize;
+    if Fresh > 0 then
+      Size := Fresh;
+  end;
 end;
 
 { Without a plugins.dat, every 64-bit libVLC 3 program loads each DLL in a VLC_PLUGIN_PATH folder at startup
@@ -1336,6 +1383,15 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
+    { the plugin folder goes on VLC's path only with the right build in it (a copy skipped after an error
+      leaves none, or an older install's for another machine type). Engine only without it changes none of
+      VLC's settings and keeps the last install's mode. }
+    if EngineOn and (ExeMachine(PluginDir + '\' + EngineDll) <> EngineMachine) then
+    begin
+      Log('The engine in ' + PluginDir + ' is missing or not the ' + EngineArch + ' build, so it is left out');
+      EngineOn := False;
+      EngineFailed := EngineOnly;
+    end;
     if VlcTooOld then
       Log('VLC ' + VlcShown + ' is older than 3.0.24, which fixed skin file bugs (VideoLAN SB-VLC-3024); ' +
         'update VLC from https://www.videolan.org/vlc/');
@@ -1348,22 +1404,17 @@ begin
       if RegQueryStringValue(HKCU, RegKey, 'VlcDir', OldDir) and (CompareText(OldDir, VlcDir) = 0) then
         RestoreSkin(True);
     end
+    else if EngineFailed then
+      Log('Engine only, but without the engine, so VLC''s skin settings stay as they are')
     else if EngineOnly then
       KeepCurrentSkin
     else
       ApplySkin;
-    if EngineOnly then
+    if EngineOnly and not EngineFailed then
       RegWriteStringValue(HKCU, RegKey, 'Mode', 'engine')
-    else
+    else if not EngineOnly then
       RegWriteStringValue(HKCU, RegKey, 'Mode', 'full');
     RemoveLegacySkin;
-    { the plugin folder goes on VLC's path only with the right build in it (a copy skipped after an error
-      leaves none, or an older install's for another machine type) }
-    if EngineOn and (ExeMachine(PluginDir + '\' + EngineDll) <> EngineMachine) then
-    begin
-      Log('The engine in ' + PluginDir + ' is missing or not the ' + EngineArch + ' build, so it is left out');
-      EngineOn := False;
-    end;
     if EngineOn then
     begin
       AddPluginPath;
@@ -1388,7 +1439,9 @@ begin
   Result := False;
   if RefuseElevated('Uninstall') then
     Exit;
-  if RegQueryStringValue(HKCU, RegKey, 'Mode', Mode) and (Mode = 'engine') then
+  { engine only whose switch couldn't put VLC's skin back still has VLC pointing at Nocturne }
+  if RegQueryStringValue(HKCU, RegKey, 'Mode', Mode) and (Mode = 'engine') and
+     not RegValueExists(HKCU, RegKey, 'Skin') then
     Result := WaitForVlcToClose('VLC has the Nocturne engine loaded, so it can''t be removed while VLC runs.')
   else
     Result := WaitForVlcToClose('VLC saves its settings when it closes, so it would keep pointing at Nocturne.');
