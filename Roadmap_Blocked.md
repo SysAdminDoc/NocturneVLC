@@ -107,3 +107,10 @@ Items that need something from outside the code: a release that hasn't happened,
   Research 2027-01-01: still untagged, and master added "[cache] Avoid SIGSEGV under memory pressure." and a source buffer check in `FT_Bitmap_Convert` since.
   Blocked: FreeType hasn't tagged 2.15.1 (checked 2026-12-31).
   Recommendation: rebuild the day it's tagged; fallback is applying the two commits to the pinned 2.15.0 source if a CVE names either before then.
+
+- [ ] P3: Try the ARM64 engine on an ARM64 PC
+  Why: Setup carries an ARM64 engine now, built with llvm-mingw's UCRT toolchain. Its PE header reads AA64, it imports the same DLLs as VideoLAN's own ARM64 skins2 plugin, and ARM64 VLC 3.0.24's libvlccore.dll exports every function it calls. It hasn't been loaded by a real ARM64 VLC yet.
+  Acceptance: on Windows 11 ARM64 with VLC 3.0.24 ARM64, Setup installs the ARM64 DLL, Tools > Messages shows the `Nocturne engine` line and maximize stops at the taskbar.
+  Complexity: S
+  Blocked: this PC is x64. A Windows 11 ARM64 guest under QEMU's emulation needs about 6 GB of RAM and hours of setup, which the PC didn't have free on 2027-01-01.
+  Recommendation: the README asks ARM64 users for a report. If none has come in by the next release, build the QEMU guest (Microsoft's Windows 11 ARM64 ISO with edk2 firmware) on a night with 8 GB free and run the check there.

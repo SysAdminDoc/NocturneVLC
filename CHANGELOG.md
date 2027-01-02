@@ -20,6 +20,7 @@
 - `tools/capture.py` takes `dclick:x,y` steps. Windows only turns real input into a double-click, so the step posts the second click as one.
 - With the engine, each playlist row shows the item's length at the right, as VLC's standard playlist does. Files VLC hasn't read yet get theirs as it reads them.
 - With the engine, Winamp 2 skins (.wsz) load when their files are named in capitals, as most are. VLC's skin engine looked for `main.bmp` exactly and gave up on `MAIN.BMP`. Loading one no longer crashes VLC either, which VLC's own skin engine does as soon as it gets that far.
+- Setup now carries an ARM64 build of the engine and installs it for VideoLAN's ARM64 VLC, which used to run the skin without the engine's fixes. It's built with llvm-mingw's UCRT toolchain, since ARM64 VLC uses the UCRT where the x64 build uses msvcrt. It hasn't been run on an ARM64 PC yet.
 
 ## v0.0.5 - 2026-12-31
 

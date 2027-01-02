@@ -44,21 +44,49 @@ def test_an_old_inno_setup_is_refused_before_anything_is_built(monkeypatch, tmp_
     monkeypatch.setattr(release, "iscc_version", lambda iscc: (6, 6, 0))
     monkeypatch.setattr(release.build_engine, "build", lambda *a: pytest.fail("built before the check"))
     with pytest.raises(SystemExit, match="6.6.0"):
-        release.main([])
+        release.main(["--no-arm64"])
 
 
 def test_toolchain_and_jobs_reach_the_engine_build(monkeypatch, tmp_path):
     monkeypatch.setattr(release, "checked_iscc", lambda: tmp_path / "ISCC.exe")
     seen = {}
 
-    def fake_build(jobs, toolchain):
-        seen.update(jobs=jobs, toolchain=toolchain)
+    def fake_build(jobs, toolchain, arch, also):
+        seen.update(jobs=jobs, toolchain=toolchain, arch=arch, also=also)
         raise SystemExit("stop before dist is touched")
 
     monkeypatch.setattr(release.build_engine, "build", fake_build)
     with pytest.raises(SystemExit, match="stop"):
-        release.main(["--toolchain", "C:/llvm-mingw", "--jobs", "4"])
-    assert seen == {"jobs": 4, "toolchain": "C:/llvm-mingw"}
-    with pytest.raises(SystemExit, match="stop"):
+        release.main(["--toolchain", "C:/llvm-mingw", "--jobs", "4", "--no-arm64"])
+    assert seen == {"jobs": 4, "toolchain": "C:/llvm-mingw", "arch": "x64", "also": ""}
+    with pytest.raises(SystemExit, match="--arm64-toolchain"):  # a release names the ARM64 toolchain or opts out
         release.main([])
-    assert seen == {"jobs": 2, "toolchain": None}  # no arguments builds exactly as before
+
+
+def test_the_arm64_engine_is_built_first_and_named_in_the_source_and_setup(monkeypatch, tmp_path):
+    monkeypatch.setattr(release, "checked_iscc", lambda: tmp_path / "ISCC.exe")
+    builds = []
+
+    def fake_build(jobs, toolchain, arch, also=""):
+        builds.append((toolchain, arch, also))
+        out = tmp_path / arch
+        out.mkdir()
+        (out / "TOOLCHAIN.txt").write_text(f"clang for {arch}\n", encoding="utf-8")
+        return out
+
+    monkeypatch.setattr(release.build_engine, "build", fake_build)
+    monkeypatch.setattr(release, "DIST", tmp_path / "dist")
+    monkeypatch.setattr(release, "_build", lambda *a: [])
+    monkeypatch.setattr(release, "installer_art", lambda: None)
+    setups = []
+
+    def fake_iscc(iscc, engine, arm):
+        setups.append((engine.name, arm.name))
+        raise SystemExit("stop at ISCC")
+
+    monkeypatch.setattr(release, "compile_installer", fake_iscc)
+    with pytest.raises(SystemExit, match="ISCC"):
+        release.main(["--arm64-toolchain", "C:/llvm-mingw-ucrt"])
+    assert [b[:2] for b in builds] == [("C:/llvm-mingw-ucrt", "arm64"), (None, "x64")]
+    assert "clang for arm64" in builds[1][2]  # the shipped source archive names both toolchains
+    assert setups == [("x64", "arm64")]

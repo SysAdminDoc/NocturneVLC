@@ -43,7 +43,7 @@ Any skins2 skin works with it, not just Nocturne. Setup's "Just the engine" choi
 
 The engine answers to the same names as skins2 (`skins2` and `skins`) with a priority one higher, so it takes over whenever VLC asks for the skins interface. That includes after you save VLC's Preferences, which always writes `intf=skins2,any`. It reads skins2's own settings for the skin file, system tray, taskbar, transparency, playlist and video, so those keep working from Preferences. Window positions are the one thing it keeps separately (`nocturne-config` in vlcrc), because they carry the extra maximized field.
 
-If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit or ARM64 VLC, or VLC 4, can't load it, so the installer leaves it out for them.
+If the plugin can't load, VLC falls back to its own skins2 and the skin still works, just without these fixes. A 32-bit VLC or VLC 4 can't load it, so the installer leaves it out for them. ARM64 VLC gets its own build.
 
 Other 64-bit programs built on VLC 3 (python-vlc scripts, players that use libVLC) see `VLC_PLUGIN_PATH` too. The engine stays idle in them, since it only works inside VLC's skin interface, and Setup writes VLC's plugin cache for its folder so they don't have to open the DLL just to list it. After a VLC update the engine rewrites that cache in the background the first time VLC starts with the skin. When VLC's own folder is writable (a portable VLC, say), VLC's cache tool refreshes VLC's own plugin cache in the same run, with what VLC would write there itself.
 
@@ -63,7 +63,7 @@ Windows' own file dialogs follow the Windows app mode (Settings > Personalizatio
 
 ## Building
 
-You'll need Python 3.13 or 3.14 and Git on `PATH`. Use a 64-bit mingw-w64 toolchain built for msvcrt, the C runtime VLC 3 uses on Windows. A UCRT build would put two C runtimes in one process.
+You'll need Python 3.13 or 3.14 and Git on `PATH`. For x64, use a 64-bit mingw-w64 toolchain built for msvcrt, the C runtime VideoLAN's x64 VLC 3 uses. A UCRT build would put two C runtimes in one process. Their ARM64 VLC is built against the UCRT instead, so its engine needs a UCRT toolchain (see ARM64 below).
 
 ### Default build with MSYS2
 
@@ -90,6 +90,16 @@ py -3.14 tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x
 ```
 
 This puts the output in `build/engine-<folder name>/out`, keeping the default build separate. `tools/release.py` takes the same `--toolchain` (and `--jobs`) and puts that DLL in the installer, with clang named in the source archive's `TOOLCHAIN.txt`. With llvm-mingw 20261215 (clang 23.1.8) and no MSYS2 on the PC, the DLL passed the import check and drew a Hebrew and Arabic title the same as the gcc build. The LLVM build links libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. They're Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one, and it doesn't ask for their license next to a program they're compiled into.
+
+### ARM64
+
+VideoLAN's ARM64 VLC 3.0.24 imports the UCRT (`api-ms-win-crt-*`) where the x64 one imports msvcrt, and the engine has to use the same C runtime as VLC, since it frees strings VLC allocates. So this build takes llvm-mingw's ucrt release (`llvm-mingw-<date>-ucrt-x86_64.zip`), with CMake and Ninja on `PATH`:
+
+```
+py -3.14 tools/build_engine.py --arch arm64 --toolchain C:\tools\llvm-mingw-20261215-ucrt-x86_64
+```
+
+Output goes to `build/engine-<folder name>-arm64/out`. FriBidi's table generators are built with the same toolchain's x86_64 compiler, since they run on the build PC. The script checks that the DLL is an ARM64 file and imports nothing VLC doesn't have. `tools/release.py --arm64-toolchain <folder>` builds it before the x64 engine, names both toolchains in the source archive's `TOOLCHAIN.txt` and puts both DLLs in the installer, which picks one by the machine type of the `vlc.exe` it finds.
 
 ### What the script builds
 

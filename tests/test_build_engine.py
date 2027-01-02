@@ -61,3 +61,25 @@ def test_alternate_toolchain_finds_build_tools_without_msys2(tmp_path, monkeypat
     assert (tc.cmake, tc.ninja) == (tools / "cmake.exe", tools / "ninja.exe")
     # pointed at the bin folder itself, it still builds into the toolchain's own folder
     assert build_engine.find_toolchain(tmp_path / "missing", str(folder / "bin")).work == tc.work
+
+
+def test_arm64_build_uses_the_aarch64_tools_its_own_folder_and_an_x64_host_compiler(tmp_path, monkeypatch):
+    folder = tmp_path / "llvm-mingw-ucrt"
+    (folder / "bin").mkdir(parents=True)
+    names = [f"aarch64-w64-mingw32-{n}" for n in ("gcc", "g++", "dlltool", "ar", "windres")]
+    for name in names + ["x86_64-w64-mingw32-gcc", "cmake", "ninja"]:
+        (folder / "bin" / f"{name}.exe").touch(mode=0o755)
+    monkeypatch.setenv("PATH", str(folder / "bin"))
+    tc = build_engine.find_toolchain(tmp_path / "missing", str(folder), "arm64")
+    assert tc.tool("windres") == folder / "bin" / "aarch64-w64-mingw32-windres.exe"
+    assert tc.host_tool("gcc") == folder / "bin" / "x86_64-w64-mingw32-gcc.exe"  # FriBidi's generators run here
+    assert tc.work.name == "engine-llvm-mingw-ucrt-arm64" and tc.triple == "aarch64-w64-mingw32"
+    with pytest.raises(SystemExit, match="ucrt"):  # MSYS2's mingw64 can't build for ARM64
+        build_engine.find_toolchain(tmp_path / "missing", None, "arm64")
+
+
+@pytest.mark.skipif(not BUILT.is_file(), reason="the engine hasn't been built")
+def test_check_dll_refuses_the_x64_engine_as_an_arm64_one():
+    assert build_engine.pe_machine(BUILT) == 0x8664
+    with pytest.raises(SystemExit, match="machine type 0x8664"):
+        build_engine.check_dll(BUILT, "arm64")

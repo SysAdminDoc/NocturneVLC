@@ -1,7 +1,7 @@
 """Build the Nocturne engine: VLC 3.0.24's skins2 interface with the fixes in engine/nocturne-engine.patch,
-as libnocturne_plugin.dll for 64-bit VLC 3.0 on Windows.
+as libnocturne_plugin.dll for 64-bit VLC 3.0 on Windows (x64, or ARM64 with --arch arm64).
 
-    py tools/build_engine.py [--jobs N] [--toolchain DIR]
+    py tools/build_engine.py [--jobs N] [--toolchain DIR] [--arch x64|arm64]
 
 Needs git and, by default, MSYS2 (https://www.msys2.org) with its mingw64 toolchain:
 
@@ -13,10 +13,15 @@ source tarballs are downloaded once into build/engine/downloads and checked agai
 --toolchain takes another msvcrt mingw-w64 toolchain folder, such as llvm-mingw's msvcrt build.
 With CMake and Ninja on PATH it needs no MSYS2. Output goes to build/engine-<folder name>/out.
 
+--arch arm64 builds for VideoLAN's ARM64 VLC, which uses the UCRT rather than msvcrt, so it needs
+--toolchain with llvm-mingw's ucrt build (its aarch64-w64-mingw32- tools). Output goes to
+build/engine-<folder name>-arm64/out.
+
 Output in build/engine/out:
     libnocturne_plugin.dll   the plugin
     licenses/                the license texts that ship beside it
     engine-source.tar.xz     the complete source it was built from, with TOOLCHAIN.txt naming the compilers
+    TOOLCHAIN.txt            that record on its own, which a release passes from the ARM64 build to the x64 one
 """
 from __future__ import annotations
 
@@ -56,10 +61,18 @@ VLC_FILES = {"COPYING", "compat/realpath.c", "src/libvlccore.sym"}
 VLC_TREES = ("include/", "modules/gui/skins2/")
 SYSTEM_LIBS = ["oleaut32", "winspool", "winmm", "shell32", "advapi32", "gdi32", "comdlg32", "ole32", "uuid",
                "comctl32", "msimg32", "user32", "kernel32"]
-# every DLL the plugin may import: the Windows libraries it links, msvcrt and libvlccore. VLC ships no
-# compiler runtime, so anything else (libstdc++, libgcc, libwinpthread) would fail to load
-ALLOWED_IMPORTS = ({"libvlccore.dll", "msvcrt.dll", "winspool.drv"}
+# every DLL the plugin may import besides its C runtime: the Windows libraries it links and libvlccore. VLC
+# ships no compiler runtime, so anything else (libstdc++, libgcc, libwinpthread) would fail to load
+ALLOWED_IMPORTS = ({"libvlccore.dll", "winspool.drv"}
                    | {f"{n}.dll" for n in SYSTEM_LIBS if n not in ("winspool", "uuid")})
+# target triple and PE machine type of each VLC build the engine is made for
+ARCHES = {"x64": ("x86_64-w64-mingw32", 0x8664), "arm64": ("aarch64-w64-mingw32", 0xAA64)}
+
+
+def crt_import(name: str, arch: str) -> bool:
+    """The plugin has to use its VLC's C runtime, since it frees strings libvlccore allocates. VideoLAN's x64
+    VLC 3 uses msvcrt; its ARM64 build uses the UCRT (libvlccore imports the api-ms-win-crt-* sets)."""
+    return name == "msvcrt.dll" if arch == "x64" else name.startswith("api-ms-win-crt-")
 # the MSYS2 packages a build uses, listed in TOOLCHAIN.txt the way pacman -Q prints them
 TOOLCHAIN_PACKAGES = [f"mingw-w64-x86_64-{n}" for n in ("gcc", "gcc-libs", "binutils", "crt", "headers",
                                                          "winpthreads", "libwinpthread")]
@@ -74,22 +87,35 @@ class Toolchain:
     work: Path   # its own build folder, so a second toolchain never replaces the release build
     cmake: Path
     ninja: Path
+    arch: str = "x64"
+    host_prefix: str = ""  # the compiler for programs the build runs (FriBidi's table generators)
 
     def tool(self, name: str) -> Path:
         return self.bin / f"{self.prefix}{name}.exe"
+
+    def host_tool(self, name: str) -> Path:
+        return self.bin / f"{self.host_prefix}{name}.exe"
+
+    @property
+    def triple(self) -> str:
+        return ARCHES[self.arch][0]
 
     @property
     def out(self) -> Path:
         return self.work / "out"
 
 
-def find_toolchain(root: Path, folder: str | None) -> Toolchain:
+def find_toolchain(root: Path, folder: str | None, arch: str = "x64") -> Toolchain:
+    if arch == "arm64" and not folder:
+        raise SystemExit("--arch arm64 needs --toolchain with llvm-mingw's ucrt build (see engine/README.md).")
     mingw = root / "mingw64" / "bin"
     base = Path(folder).absolute() if folder else root / "mingw64"
     if folder and base.name.lower() == "bin":
         base = base.parent  # the build folder and the license lookup go by the toolchain's own folder
     bin_ = base / "bin" if not folder or (base / "bin").is_dir() else base
     work = ROOT / "build" / f"engine-{base.name}" if folder else WORK
+    if arch == "arm64":
+        work = work.with_name(work.name + "-arm64")
 
     def build_tool(name: str) -> Path:
         # Prefer the selected toolchain, then PATH, then the original MSYS2 tools.
@@ -99,9 +125,18 @@ def find_toolchain(root: Path, folder: str | None) -> Toolchain:
             raise SystemExit(f"{name}.exe not found. Put it on PATH or install mingw-w64-x86_64-{name}.")
         return Path(exe).absolute()
 
-    for prefix in ("", "x86_64-w64-mingw32-"):
-        if all((bin_ / f"{prefix}{n}.exe").is_file() for n in ("gcc", "g++", "dlltool", "ar", "windres")):
-            return Toolchain(bin_, prefix, work, build_tool("cmake"), build_tool("ninja"))
+    def has(prefix: str, names: tuple[str, ...]) -> bool:
+        return all((bin_ / f"{prefix}{n}.exe").is_file() for n in names)
+
+    hosts = [p for p in ("", "x86_64-w64-mingw32-") if has(p, ("gcc",))]
+    targets = ("", "x86_64-w64-mingw32-") if arch == "x64" else (f"{ARCHES[arch][0]}-",)
+    for prefix in targets:
+        if has(prefix, ("gcc", "g++", "dlltool", "ar", "windres")) and hosts:
+            return Toolchain(bin_, prefix, work, build_tool("cmake"), build_tool("ninja"), arch,
+                             prefix if arch == "x64" else hosts[0])
+    if arch != "x64":
+        raise SystemExit(f"Need {targets[0]}gcc, g++, dlltool, ar and windres plus an x86_64 gcc in {bin_}. "
+                         "Use llvm-mingw's ucrt build (see engine/README.md).")
     raise SystemExit(f"Need gcc, g++, dlltool, ar and windres in {bin_}. Install mingw-w64-x86_64-gcc or use "
                      "--toolchain with an msvcrt mingw-w64 toolchain (see engine/README.md).")
 
@@ -195,7 +230,11 @@ def build_freetype(tar_path: Path, tc: Toolchain, jobs: int) -> Path:
     src = next(src_root.iterdir())
     env = tool_env(tc)
     print("building FreeType")
-    run([tc.cmake, "-S", src.as_posix(), "-B", build.as_posix(), "-G", "Ninja",
+    # a cross build names the target, so CMake doesn't try to run what it compiles
+    cross = [] if tc.arch == "x64" else [
+        "-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_SYSTEM_PROCESSOR=ARM64", f"-DCMAKE_AR={tc.tool('ar').as_posix()}",
+        f"-DCMAKE_RC_COMPILER={tc.tool('windres').as_posix()}"]
+    run([tc.cmake, "-S", src.as_posix(), "-B", build.as_posix(), "-G", "Ninja", *cross,
          f"-DCMAKE_MAKE_PROGRAM={tc.ninja.as_posix()}",
          "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", f"-DCMAKE_C_COMPILER={tc.tool('gcc').as_posix()}",
          f"-DCMAKE_INSTALL_PREFIX={prefix.as_posix()}", "-DFT_DISABLE_HARFBUZZ=ON", "-DFT_DISABLE_PNG=ON",
@@ -205,7 +244,7 @@ def build_freetype(tar_path: Path, tc: Toolchain, jobs: int) -> Path:
 
 
 def build_fribidi(tar_path: Path, tc: Toolchain) -> Path:
-    """Build FriBidi in its own source tree. The table generators run on the same Windows host."""
+    """Build FriBidi in its own source tree. The table generators are built for and run on this x64 host."""
     name = tar_path.name.removesuffix(".tar.xz")
     src = tc.work / name
     lib, gen = src / "lib", src / "gen.tab"
@@ -236,7 +275,7 @@ def build_fribidi(tar_path: Path, tc: Toolchain) -> Path:
           "-DHAVE_STDLIB_H", "-DHAVE_STRING_H", "-DHAVE_STRINGS_H", "-DFRIBIDI_LIB_STATIC"]
 
     # gen.tab/meson.build generates the Unicode version header before compiling the six table tools.
-    gen_cc = [*cc, "-I.", "-DDONT_HAVE_FRIBIDI_CONFIG_H"]
+    gen_cc = [tc.host_tool("gcc"), *cc[1:], "-I.", "-DDONT_HAVE_FRIBIDI_CONFIG_H"]
 
     def generate(program: str, output: str, args: list[str], *objects: str) -> None:
         exe = gen / f"{program}.exe"
@@ -273,7 +312,8 @@ def import_library(vlc: Path, tc: Toolchain) -> Path:
     deffile.write_text("LIBRARY libvlccore.dll\nEXPORTS\n" + "".join(f"  {n}\n" for n in names),
                        encoding="ascii", newline="\n")
     implib = tc.work / "libvlccore.dll.a"
-    run([tc.tool("dlltool"), "-d", deffile, "-l", implib, "-D", "libvlccore.dll"], env=tool_env(tc))
+    machine = [] if tc.arch == "x64" else ["-m", "arm64"]
+    run([tc.tool("dlltool"), *machine, "-d", deffile, "-l", implib, "-D", "libvlccore.dll"], env=tool_env(tc))
     return implib
 
 
@@ -400,12 +440,25 @@ def pe_imports_exports(path: Path) -> tuple[set[str], set[str]]:
     return imports, exports
 
 
-def check_dll(dll: Path) -> None:
-    """VLC loads only a plugin with its 3.0 entry point, and has no compiler runtime DLLs to lend."""
+def pe_machine(path: Path) -> int:
+    """The machine type in a PE file's header: 0x8664 for x64, 0xAA64 for ARM64."""
+    with open(path, "rb") as f:
+        head = f.read(4096)
+    pe = struct.unpack_from("<I", head, 0x3C)[0]
+    return struct.unpack_from("<H", head, pe + 4)[0]
+
+
+def check_dll(dll: Path, arch: str = "x64") -> None:
+    """VLC loads only a plugin built for its own machine type with its 3.0 entry point, and has no compiler
+    runtime DLLs to lend."""
+    machine = pe_machine(dll)
+    if machine != ARCHES[arch][1]:
+        raise SystemExit(f"{dll.name} is built for machine type {machine:#06x}, not {arch} ({ARCHES[arch][1]:#06x})")
     imports, exports = pe_imports_exports(dll)
-    stray = imports - ALLOWED_IMPORTS
+    stray = {i for i in imports - ALLOWED_IMPORTS if not crt_import(i, arch)}
     if stray:
-        raise SystemExit(f"{dll.name} imports {', '.join(sorted(stray))}, which VLC and Windows don't provide")
+        hint = " (ARM64 VLC uses the UCRT: build with llvm-mingw's ucrt release)" if arch == "arm64" else ""
+        raise SystemExit(f"{dll.name} imports {', '.join(sorted(stray))}, which VLC and Windows don't provide{hint}")
     if "libvlccore.dll" not in imports or "vlc_entry__3_0_0f" not in exports:
         raise SystemExit(f"{dll.name} is not a VLC 3.0 plugin (no libvlccore import or vlc_entry__3_0_0f)")
 
@@ -418,7 +471,7 @@ def toolchain_versions(root: Path, tc: Toolchain) -> str:
         banner = run([exe, "--version"], env=env).stdout.splitlines()[0].strip()
         lines.append(f"Built with {exe.name}: {banner}")
     # the folder's last two names only, so the archive carries no user's path
-    lines.append(f"Compilers from {tc.bin.parent.name}/{tc.bin.name}")
+    lines.append(f"Compilers from {tc.bin.parent.name}/{tc.bin.name}, target {tc.triple}")
     mingw = root / "mingw64" / "bin"
     packages = set(TOOLCHAIN_PACKAGES) if tc.bin == mingw else set()
     packages.update(f"mingw-w64-x86_64-{exe.stem}" for exe in (tc.cmake, tc.ninja) if exe.parent == mingw)
@@ -445,7 +498,7 @@ def collect_licenses(vlc: Path, freetype_tar: Path, fribidi: Path, tc: Toolchain
     (dest / "FreeType-LICENSE.txt").write_bytes(read_member(freetype_tar, "/LICENSE.TXT"))
     shutil.copyfile(fribidi / "COPYING", dest / "GNU-FriBidi-LGPL-2.1.txt")
     # llvm-mingw puts runtime licenses in each target's sysroot. MSYS2 groups them by package.
-    share = tc.bin.parent / "x86_64-w64-mingw32" / "share" / "mingw32"
+    share = tc.bin.parent / tc.triple / "share" / "mingw32"
     if (share / "COPYING.winpthreads.txt").is_file():
         pthreads, crt = share / "COPYING.winpthreads.txt", share / "COPYING.MinGW-w64-runtime.txt"
     else:
@@ -492,25 +545,28 @@ def source_archive(vlc: Path, tarballs: list[Path], out_dir: Path, toolchain: st
     return out
 
 
-def build(jobs: int = 2, toolchain: str | None = None) -> Path:
-    """Build everything into build/engine/out (or the --toolchain build's own folder) and return that folder."""
+def build(jobs: int = 2, toolchain: str | None = None, arch: str = "x64", also_built_with: str = "") -> Path:
+    """Build everything into build/engine/out (or the --toolchain build's own folder) and return that folder.
+    The toolchain record (TOOLCHAIN.txt, in the folder and the source archive) gets also_built_with appended,
+    so one source archive can name the compilers of every DLL the installer ships."""
     if not shutil.which("git"):
         raise SystemExit("git not found on PATH (the build applies the engine patch with git apply).")
     root = Path(os.environ.get("MSYS2_ROOT") or "C:/msys64").absolute()
-    tc = find_toolchain(root, toolchain)
+    tc = find_toolchain(root, toolchain, arch)
     vlc_tar, freetype_tar, fribidi_tar = fetch("vlc"), fetch("freetype"), fetch("fribidi")
     if tc.out.exists():
         shutil.rmtree(tc.out)
     tc.out.mkdir(parents=True)
-    versions = toolchain_versions(root, tc)
+    versions = toolchain_versions(root, tc) + (f"\n{also_built_with}" if also_built_with else "")
     print(versions, end="")
+    (tc.out / "TOOLCHAIN.txt").write_bytes(versions.encode("utf-8"))
     vlc = extract_vlc(vlc_tar, tc.work)
     apply_patch(vlc / "modules" / "gui" / "skins2", tc.work)
     freetype = build_freetype(freetype_tar, tc, jobs)
     fribidi = build_fribidi(fribidi_tar, tc)
     implib = import_library(vlc, tc)
     dll = compile_and_link(vlc, freetype, fribidi, implib, tc, jobs)
-    check_dll(dll)
+    check_dll(dll, tc.arch)
     collect_licenses(vlc, freetype_tar, fribidi, tc)
     source_archive(vlc, [freetype_tar, fribidi_tar], tc.out, versions)
     print(f"built {dll} ({dll.stat().st_size // 1024} KB)")
@@ -521,9 +577,11 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--jobs", type=int, default=2, help="parallel compiler processes (default 2)")
-    ap.add_argument("--toolchain", help="another msvcrt mingw-w64 toolchain folder for the compilers")
+    ap.add_argument("--toolchain", help="another msvcrt mingw-w64 toolchain folder for the compilers "
+                                        "(for --arch arm64, llvm-mingw's ucrt build)")
+    ap.add_argument("--arch", choices=sorted(ARCHES), default="x64", help="the VLC build to make it for (default x64)")
     args = ap.parse_args()
-    build(max(1, args.jobs), args.toolchain)
+    build(max(1, args.jobs), args.toolchain, args.arch)
     return 0
 
 

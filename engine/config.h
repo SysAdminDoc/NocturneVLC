@@ -1,5 +1,6 @@
 /* config.h for building the Nocturne engine (a skins2 fork) out of VLC's tree,
- * matching the VLC 3.0.x Windows x64 build: mingw-w64, msvcrt, large file offsets. */
+ * matching VideoLAN's VLC 3.0.x Windows builds: mingw-w64, large file offsets, msvcrt on x64 and the UCRT
+ * on ARM64 (the toolchain picks the runtime; nothing here depends on which). */
 #ifndef NOCTURNE_ENGINE_CONFIG_H
 #define NOCTURNE_ENGINE_CONFIG_H
 

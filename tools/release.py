@@ -1,7 +1,12 @@
 """Build what a release ships into dist/: the skins (every size in every color), the Windows installer
 (with the Nocturne engine), the engine's source archive and SHA256SUMS.txt.
 
-    .venv\\Scripts\\python tools\\release.py [--toolchain <llvm-mingw msvcrt folder>] [--jobs N]
+    .venv\\Scripts\\python tools\\release.py --arm64-toolchain <llvm-mingw ucrt folder> [--toolchain <llvm-mingw
+        msvcrt folder>] [--jobs N]
+
+The installer carries an x64 engine and an ARM64 one, and picks by the found VLC's machine type. The ARM64
+engine needs llvm-mingw's ucrt build (--arm64-toolchain). --no-arm64 builds a Setup without it, which leaves
+ARM64 VLC on its own skin engine.
 
 Needs Inno Setup 7, or 6.7 or newer (the dark wizard style and the RedirectionGuard setting), and what
 tools/build_engine.py needs (git, CMake and Ninja, plus MSYS2's mingw64 gcc unless --toolchain names
@@ -145,9 +150,10 @@ def installer_art() -> None:
         mark.resize((s, s), Image.LANCZOS).save(ART / f"small-{s}.png", optimize=True)
 
 
-def compile_installer(iscc: Path, engine: Path) -> Path:
+def compile_installer(iscc: Path, engine: Path, engine_arm64: Path | None = None) -> Path:
+    arm = [f"/DEngineArm64={engine_arm64}"] if engine_arm64 else []
     cmd = [str(iscc), f"/DAppVersion={__version__}", f"/DDist={DIST}", f"/DArt={ART}",
-           f"/DEngine={engine}", str(ROOT / "installer" / "Nocturne.iss")]
+           f"/DEngine={engine}", *arm, str(ROOT / "installer" / "Nocturne.iss")]
     proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if proc.returncode != 0:
@@ -164,14 +170,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=2, help="parallel compiler processes for the engine (default 2)")
     ap.add_argument("--toolchain", help="build the engine with another msvcrt mingw-w64 toolchain folder, "
                                         "such as llvm-mingw, instead of MSYS2's mingw64")
+    ap.add_argument("--arm64-toolchain", help="llvm-mingw's ucrt build, for the ARM64 engine")
+    ap.add_argument("--no-arm64", action="store_true", help="build Setup without the ARM64 engine")
     args = ap.parse_args(argv)
+    if not args.arm64_toolchain and not args.no_arm64:
+        raise SystemExit("Pass --arm64-toolchain <llvm-mingw ucrt folder> for the ARM64 engine, or --no-arm64 "
+                         "to leave it out.")
     iscc = checked_iscc()
-    engine = build_engine.build(max(1, args.jobs), args.toolchain)
+    jobs = max(1, args.jobs)
+    arm = build_engine.build(jobs, args.arm64_toolchain, "arm64") if args.arm64_toolchain else None
+    # the x64 build's source archive ships, so its toolchain record names the ARM64 compilers too
+    also = ("The ARM64 engine in the same Setup was built from this source with:\n"
+            + (arm / "TOOLCHAIN.txt").read_text(encoding="utf-8")) if arm else ""
+    engine = build_engine.build(jobs, args.toolchain, "x64", also)
     if DIST.exists():
         shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
     vlts = _build(SCALES, DIST, list(VARIANTS))
     installer_art()
-    setup = compile_installer(iscc, engine)
+    setup = compile_installer(iscc, engine, arm)
     print(f"built {setup.name}: {setup.stat().st_size // 1024} KB")
     # the engine is GPL, so its complete source ships beside the installer that carries it
     source = DIST / f"NocturneVLC-{__version__}-engine-source.tar.xz"

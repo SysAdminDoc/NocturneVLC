@@ -1,7 +1,8 @@
 ; Nocturne for VLC: a per-user installer that copies the skin into VLC and switches VLC to it, and
 ; adds the Nocturne engine (VLC's skin engine with Windows fixes, see engine/README.md) through the
 ; VLC_PLUGIN_PATH user environment variable. Build it with tools/release.py, which builds the skins,
-; the engine and the wizard art first and passes AppVersion, Dist, Art and Engine here.
+; the engine and the wizard art first and passes AppVersion, Dist, Art and Engine here, plus EngineArm64 (the
+; ARM64 engine's build folder) when it built one. Without EngineArm64, an ARM64 VLC gets VLC's own skin engine.
 ;
 ; Command line (besides Inno's own /SILENT, /VERYSILENT, /LOG=...):
 ;   /SIZE=125        skin size in percent (100, 125, 150, 175, 200, 225, 250 or 300); default: this display's scale
@@ -110,8 +111,12 @@ Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreve
 Source: "..\NOTICE"; DestDir: "{app}"; DestName: "NOTICE.txt"; Flags: ignoreversion
 Source: "..\nocturne\fonts\OFL.txt"; DestDir: "{app}"; DestName: "Inter-OFL.txt"; Flags: ignoreversion
 Source: "..\nocturne\icons\LICENSE"; DestDir: "{app}"; DestName: "Lucide-LICENSE.txt"; Flags: ignoreversion
-Source: "{#Engine}\libnocturne_plugin.dll"; DestDir: "{app}\plugins"; Flags: ignoreversion; Check: EngineWanted
-Source: "{#Engine}\licenses\*"; DestDir: "{app}"; Flags: ignoreversion; Check: EngineWanted
+Source: "{#Engine}\libnocturne_plugin.dll"; DestDir: "{app}\plugins"; Flags: ignoreversion; Check: EngineFor('x64')
+Source: "{#Engine}\licenses\*"; DestDir: "{app}"; Flags: ignoreversion; Check: EngineFor('x64')
+#ifdef EngineArm64
+Source: "{#EngineArm64}\libnocturne_plugin.dll"; DestDir: "{app}\plugins"; Flags: ignoreversion; Check: EngineFor('arm64')
+Source: "{#EngineArm64}\licenses\*"; DestDir: "{app}"; Flags: ignoreversion; Check: EngineFor('arm64')
+#endif
 
 [UninstallDelete]
 ; written by VLC's vlc-cache-gen.exe after install (WritePluginCache), so Inno doesn't track it
@@ -158,6 +163,7 @@ var
   Colors: String;
   ColorsPage: TInputOptionWizardPage;
   EngineOn: Boolean;
+  EngineArch: String;
   { just the engine: no skin files, and VLC's interface, skin and dark mode stay as they are }
   EngineOnly: Boolean;
   ModePage: TInputOptionWizardPage;
@@ -220,11 +226,12 @@ begin
   if FileExists(S) then Result := S;
 end;
 
-{ ---- the engine: an x64 VLC 3 plugin that VLC finds through VLC_PLUGIN_PATH ---- }
+{ ---- the engine: an x64 or ARM64 VLC 3 plugin that VLC finds through VLC_PLUGIN_PATH ---- }
 
-function EngineWanted: Boolean;
+{ the engine build for the found VLC, 'x64' or 'arm64' (DetectEngine sets it) }
+function EngineFor(Arch: String): Boolean;
 begin
-  Result := EngineOn;
+  Result := EngineOn and (EngineArch = Arch);
 end;
 
 function PluginDir: String;
@@ -248,23 +255,34 @@ begin
   Result := Ord(Raw[PeOffset + 5]) or (Ord(Raw[PeOffset + 6]) shl 8);
 end;
 
-{ A 32-bit or ARM64 VLC, or another major version, can't load the engine (VLC would fall back to its own skin engine),
-  so it's left out for one. With no VLC found it goes in for whichever VLC turns up. }
+{ An x64 VLC 3 gets the x64 engine and an ARM64 one the ARM64 engine, when this Setup carries it. A 32-bit VLC,
+  or another major version, can't load either (VLC would fall back to its own skin engine), so it's left out for
+  one. With no VLC found the x64 engine goes in for whichever VLC turns up. }
 function DetectEngine: Boolean;
 var
   Version: String;
   Machine: Integer;
 begin
   Result := True;
+  EngineArch := 'x64';
   if VlcExePath = '' then
     Exit;
   Machine := ExeMachine(VlcExePath);
+#ifdef EngineArm64
+  if Machine = $AA64 then
+  begin
+    EngineArch := 'arm64';
+    Log('VLC is an ARM64 build, so it gets the ARM64 engine');
+  end
+  else
+#endif
   if (Machine <> 0) and (Machine <> $8664) then
   begin
-    Log(Format('VLC is not an x64 build (machine type $%.4x), so the Nocturne engine is left out', [Machine]));
+    Log(Format('This Setup has no Nocturne engine for VLC''s machine type $%.4x, so the engine is left out', [Machine]));
     Result := False;
-  end
-  else if GetVersionNumbersString(VlcExePath, Version) and (Copy(Version, 1, 2) <> '3.') then
+    Exit;
+  end;
+  if GetVersionNumbersString(VlcExePath, Version) and (Copy(Version, 1, 2) <> '3.') then
   begin
     Log('VLC ' + Version + ' is not VLC 3, so the Nocturne engine is left out');
     Result := False;
@@ -292,7 +310,7 @@ begin
 end;
 
 { VLC 3.0.23 and earlier have the skin archive path traversal and heap overflow VideoLAN fixed in 3.0.24
-  (SB-VLC-3024). A 32-bit or ARM64 VLC runs its own skin engine for this skin (the Nocturne engine is x64 only),
+  (SB-VLC-3024). A 32-bit VLC runs its own skin engine for this skin (the Nocturne engine is x64 and ARM64 only),
   and the rest of an old VLC carries the other fixes it missed, so everyone on one is told to update. }
 function VlcTooOld: Boolean;
 var
@@ -435,7 +453,7 @@ function SystemParametersInfoRect(Action, Param: Cardinal; var Rect: TWorkRect; 
   external 'SystemParametersInfoW@user32.dll stdcall';
 
 { The engine shrinks and moves the window to fit on a first run, so only the smallest window has to fit.
-  VLC's own skin engine (32-bit or ARM64 VLC) opens it at the theme's size and place, so all of that has to. }
+  VLC's own skin engine (a 32-bit VLC) opens it at the theme's size and place, so all of that has to. }
 function SkinFits(Scale: Integer; const Work: TWorkRect): Boolean;
 begin
   if EngineOn then
