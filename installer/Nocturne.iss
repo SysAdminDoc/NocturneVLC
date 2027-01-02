@@ -270,10 +270,7 @@ begin
   Machine := ExeMachine(VlcExePath);
 #ifdef EngineArm64
   if Machine = $AA64 then
-  begin
-    EngineArch := 'arm64';
-    Log('VLC is an ARM64 build, so it gets the ARM64 engine');
-  end
+    EngineArch := 'arm64'
   else
 #endif
   if (Machine <> 0) and (Machine <> $8664) then
@@ -286,7 +283,9 @@ begin
   begin
     Log('VLC ' + Version + ' is not VLC 3, so the Nocturne engine is left out');
     Result := False;
-  end;
+  end
+  else if EngineArch = 'arm64' then
+    Log('VLC is an ARM64 build, so it gets the ARM64 engine');
 end;
 
 { the found VLC's major version, 0 when there's none or it has no version }
