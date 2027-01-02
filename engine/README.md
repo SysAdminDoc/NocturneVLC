@@ -81,7 +81,7 @@ Put CMake and Ninja on `PATH`. Unpack `llvm-mingw-<date>-msvcrt-x86_64.zip` from
 py -3.14 tools/build_engine.py --toolchain C:\tools\llvm-mingw-20261215-msvcrt-x86_64
 ```
 
-This puts the output in `build/engine-<folder name>/out`, keeping the release build separate. With llvm-mingw 20261215 (clang 23.1.8) and no MSYS2 on the PC, the DLL passed the import check and drew a Hebrew and Arabic title the same as the gcc build. The LLVM build links libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. They're Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one, and it doesn't ask for their license next to a program they're compiled into.
+This puts the output in `build/engine-<folder name>/out`, keeping the default build separate. `tools/release.py` takes the same `--toolchain` (and `--jobs`) and puts that DLL in the installer, with clang named in the source archive's `TOOLCHAIN.txt`. With llvm-mingw 20261215 (clang 23.1.8) and no MSYS2 on the PC, the DLL passed the import check and drew a Hebrew and Arabic title the same as the gcc build. The LLVM build links libc++, libunwind and compiler-rt where the gcc build links libstdc++ and libgcc. They're Apache 2.0 with the LLVM exception, which was written so they can be linked into GPL 2 programs like this one, and it doesn't ask for their license next to a program they're compiled into.
 
 ### What the script builds
 

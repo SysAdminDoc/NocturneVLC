@@ -32,13 +32,6 @@ These come from VLC itself. A skin can't change them, so they're listed here ins
   Acceptance: Tools > Messages shows "Nocturne engine 0.0.6 on VLC 3.0.24" (or whatever the versions are) as the first `nocturne` line, at the verbosity the README already asks for. The DLL's Properties > Details shows the Nocturne version and the GPL notice. Both the MSYS2 and the llvm-mingw builds have it, and the import check still passes.
   Complexity: S
 
-- [ ] P2: Let the release build pick the engine's toolchain
-  Why: MSYS2 began dropping MINGW64 builds of leaf packages on 2026-10-24. The engine builds with llvm-mingw too, but `tools/release.py` can't pass that choice on, so a release still depends on MINGW64 staying whole.
-  Evidence: msys2.org news (2026-10-24, "we've recently begun dropping MINGW64 builds from leaf packages"); `tools/release.py:125` (`engine = build_engine.build()`, no command line); `tools/build_engine.py:458` (`def build(jobs: int = 2, toolchain: str | None = None)`); `engine/README.md`'s llvm-mingw section.
-  Touches: `tools/release.py` (`--toolchain` and `--jobs`, passed to `build_engine.build`), README's build section, `engine/README.md`.
-  Acceptance: `tools/release.py --toolchain <llvm-mingw msvcrt folder>` builds a Setup whose DLL is the llvm-mingw one, with clang named in the source archive's `TOOLCHAIN.txt`. A run with no arguments builds exactly as before.
-  Complexity: S
-
 - [ ] P2: Show only the playlist in the skin's playlist
   Why: on Windows every skin playlist ends with a "Media Library" row, because `vlc.exe` turns the media library on, and an empty one shows a "Playlist" row. skins2 lists every child of the playlist root, while VLC's standard playlist view starts at the playlist itself. It's the first thing people see in the default view, and the sidebar has no Media Library entry that would need it.
   Evidence: `modules/gui/skins2/vars/playtree.cpp:253-260` (`buildNode( m_pPlaylist->root.pp_children[i], *this )`); `modules/gui/qt/components/playlist/playlist.cpp:90` (`p_root = p_playlist->p_playing`); the Limits entry above; `nocturne/theme.py` `sidebar()`.

@@ -1,15 +1,17 @@
-"""Build what a release ships into dist/: the five skins, the Windows installer (with the Nocturne
-engine), the engine's source archive and SHA256SUMS.txt.
+"""Build what a release ships into dist/: the skins (every size in every color), the Windows installer
+(with the Nocturne engine), the engine's source archive and SHA256SUMS.txt.
 
-    .venv\\Scripts\\python tools\\release.py
+    .venv\\Scripts\\python tools\\release.py [--toolchain <llvm-mingw msvcrt folder>] [--jobs N]
 
 Needs Inno Setup 6.7 or newer (the dark wizard style and the RedirectionGuard setting) and what
-tools/build_engine.py's default build needs (git and MSYS2's mingw64 gcc, CMake and Ninja). ISCC.exe is
+tools/build_engine.py needs (git, CMake and Ninja, plus MSYS2's mingw64 gcc unless --toolchain names
+another msvcrt mingw-w64 toolchain, which build_engine.py passes on). ISCC.exe is
 looked up in the ISCC environment variable, then on PATH, then in Inno Setup's default install folders,
 and its version is checked before the engine is built or dist/ is wiped.
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import os
 import re
@@ -155,9 +157,14 @@ def compile_installer(iscc: Path, engine: Path) -> Path:
     return out
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--jobs", type=int, default=2, help="parallel compiler processes for the engine (default 2)")
+    ap.add_argument("--toolchain", help="build the engine with another msvcrt mingw-w64 toolchain folder, "
+                                        "such as llvm-mingw, instead of MSYS2's mingw64")
+    args = ap.parse_args(argv)
     iscc = checked_iscc()
-    engine = build_engine.build()
+    engine = build_engine.build(max(1, args.jobs), args.toolchain)
     if DIST.exists():
         shutil.rmtree(DIST)  # a release starts from nothing, so no stale build ships
     vlts = _build(SCALES, DIST, list(VARIANTS))
